@@ -47,7 +47,8 @@ public static class TransicionesSolicitud
     {
         new(EstadoSolicitud.Pendiente, EstadoSolicitud.Aprobada, "Administrador", "Aprueba una solicitud pendiente"),
         new(EstadoSolicitud.Aprobada, EstadoSolicitud.Aplicada, "Sistema", "Aplica el cambio de permiso automáticamente"),
-        new(EstadoSolicitud.Pendiente, EstadoSolicitud.Rechazada, "Administrador", "Rechaza con motivo una solicitud pendiente")
+        new(EstadoSolicitud.Pendiente, EstadoSolicitud.Rechazada, "Administrador", "Rechaza con motivo una solicitud pendiente"),
+        new(EstadoSolicitud.Aplicada, EstadoSolicitud.Aprobada, "Sistema", "Defecto C2")
     };
 
     private static readonly HashSet<(EstadoSolicitud Desde, EstadoSolicitud Hacia)> PermitidasSet =
