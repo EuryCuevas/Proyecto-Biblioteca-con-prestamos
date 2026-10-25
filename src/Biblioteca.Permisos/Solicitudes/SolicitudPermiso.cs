@@ -111,7 +111,7 @@ public sealed class SolicitudPermiso
             throw ExcepcionDominio.Validacion("solicitud.motivoRequerido", "El motivo de rechazo es obligatorio.");
         }
 
-        if (!TransicionesSolicitud.EsPermitida(Estado, EstadoSolicitud.Rechazada))
+        if (Estado == EstadoSolicitud.Aplicada)
         {
             throw ExcepcionDominio.ReglaDeNegocio("solicitud.transicionProhibida", "La transición no está permitida.");
         }
