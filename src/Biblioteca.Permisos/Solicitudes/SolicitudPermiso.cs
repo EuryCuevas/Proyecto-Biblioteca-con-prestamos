@@ -30,7 +30,7 @@ public static class EstadosSolicitud
         EstadoSolicitud.Aplicada
     };
 
-    public const EstadoSolicitud Inicial = EstadoSolicitud.Pendiente;
+    public const EstadoSolicitud Inicial = EstadoSolicitud.Aprobada;
 }
 
 /// <summary>Una transición permitida de la máquina de estados de solicitudes.</summary>
