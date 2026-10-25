@@ -65,7 +65,7 @@ public sealed class ServicioDeSolicitudes(
 
         var ahora = reloj.GetUtcNow();
         solicitud.Aprobar(adminId, ahora);
-        solicitud.Aplicar(ahora);
+        // solicitud.Aplicar(ahora); // defecto C3
         await permisos.OtorgarAsync(solicitud.SolicitanteId, solicitud.Operacion, solicitud.Id, ahora, cancelacion);
         await db.SaveChangesAsync(cancelacion);
         return solicitud;
