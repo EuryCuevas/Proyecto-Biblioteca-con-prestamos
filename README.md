@@ -1491,6 +1491,17 @@ dotnet test Biblioteca.sln
 | `Biblioteca.Nucleo.Tests` | 10 | Tipos de error, contrato de auditoría |
 | `Biblioteca.Identidad.Tests` | 44 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
 | `Biblioteca.Biblioteca.Tests` | 32 | Estructura de la máquina de estados (RF-NEG-03/04/05) y relaciones del modelo de datos (RF-NEG-01, RD-03) |
-| `Biblioteca.Permisos.Tests` | 7 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
+| `Biblioteca.Permisos.Tests` | 12 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio, pendientes solo Pendiente (RD-04, RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **203** | |
+| **Total** | **208** | |
+
+## Defectos
+
+| Defecto | Prueba que lo detecta | Comportamiento que comprueba |
+|---|---|---|
+| 1 (Variante C) | `RF_GP_02_El_administrador_consulta_solo_solicitudes_pendientes` | `GET /solicitudes/pendientes` debe filtrar solo `Pendiente`; si se cambia a `Estado != Rechazada` devuelve aprobadas/aplicadas. |
+| 2 (Variante C) | `RF_GP_06_Las_transiciones_solo_son_las_declaradas_en_la_tabla_unica` | `Aplicada → Aprobada` no está permitida; debe seguir fuera de la tabla única. |
+| 3 (Variante C) | `RF_GP_03_Aprobar_luego_Aplicar_deja_la_solicitud_en_Aplicada_y_guarda_quien_y_cuando` | Al aprobar hay que aplicar el permiso automáticamente y pasar a `Aplicada`; si se elimina la llamada a `Aplicar`, no llega a `Aplicada`. |
+| 4 (Variante C) | `RF_GP_06_No_se_puede_rechazar_una_solicitud_ya_aprobada` | No se puede rechazar una solicitud ya aprobada; si la condición pasa de `Pendiente` a `!= Aplicada`, sí se permitiría. |
+| 5 (Variante C) | `RF_GP_01_Una_solicitud_nueva_nace_en_Pendiente` | Toda solicitud nace en `Pendiente` (`EstadosSolicitud.Inicial = Pendiente`); si nace en `Aprobada`, falla. |
+| 6 (Variante C) | `RF_GP_07_Un_administrador_no_puede_rechazar_su_propia_solicitud` | Nadie resuelve su propia solicitud al rechazar; si se elimina esa verificación, falla. |

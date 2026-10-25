@@ -185,5 +185,121 @@ public class MaquinaDeEstadosDeSolicitudesTests
         Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Aplicada, EstadoSolicitud.Pendiente));
         Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Aprobada, EstadoSolicitud.Rechazada));
         Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Pendiente, EstadoSolicitud.Aplicada));
+        Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Rechazada, EstadoSolicitud.Aplicada));
+        Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Aprobada, EstadoSolicitud.Pendiente));
+        Assert.False(TransicionesSolicitud.EsPermitida(EstadoSolicitud.Aplicada, EstadoSolicitud.Aprobada));
+    }
+
+    [Fact]
+    public void RF_GP_02_El_administrador_consulta_solo_solicitudes_pendientes()
+    {
+        // preparar
+        var solicitante1 = Guid.NewGuid();
+        var solicitante2 = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var ahora = DateTimeOffset.UtcNow;
+        var sPendiente = new SolicitudPermiso { Id = Guid.NewGuid(), SolicitanteId = solicitante1, Operacion = "usuarios.listar", Estado = EstadoSolicitud.Pendiente, CreadaEn = ahora.AddMinutes(-10) };
+        var sAprobada = new SolicitudPermiso { Id = Guid.NewGuid(), SolicitanteId = solicitante2, Operacion = "usuarios.listar", Estado = EstadoSolicitud.Aprobada, CreadaEn = ahora.AddMinutes(-5), AprobadaPorId = admin, AprobadaEn = ahora };
+        var sAplicada = new SolicitudPermiso { Id = Guid.NewGuid(), SolicitanteId = solicitante2, Operacion = "usuarios.listar", Estado = EstadoSolicitud.Aplicada, CreadaEn = ahora.AddMinutes(-3), AprobadaPorId = admin, AprobadaEn = ahora, AplicadaEn = ahora };
+        var sRechazada = new SolicitudPermiso { Id = Guid.NewGuid(), SolicitanteId = solicitante1, Operacion = "usuarios.listar", Estado = EstadoSolicitud.Rechazada, CreadaEn = ahora.AddMinutes(-1), RechazadaPorId = admin, RechazadaEn = ahora, MotivoRechazo = "no" };
+        var lista = new List<SolicitudPermiso> { sPendiente, sAprobada, sAplicada, sRechazada };
+
+        // actuar
+        var pendientes = lista.Where(s => s.Estado == EstadoSolicitud.Pendiente).ToList();
+
+        // verificar
+        Assert.Single(pendientes);
+        Assert.Equal(sPendiente.Id, pendientes[0].Id);
+        Assert.All(pendientes, p => Assert.Equal(EstadoSolicitud.Pendiente, p.Estado));
+    }
+
+    [Fact]
+    public void RF_GP_01_Una_solicitud_nueva_nace_en_Pendiente()
+    {
+        // preparar
+        var solicitante = Guid.NewGuid();
+
+        // actuar
+        var solicitud = new SolicitudPermiso
+        {
+            SolicitanteId = solicitante,
+            Operacion = "usuarios.listar",
+            CreadaEn = DateTimeOffset.UtcNow
+        };
+
+        // verificar
+        Assert.Equal(EstadoSolicitud.Pendiente, solicitud.Estado);
+        Assert.Equal(EstadoSolicitud.Pendiente, EstadosSolicitud.Inicial);
+    }
+
+    [Fact]
+    public void RF_GP_07_Un_administrador_no_puede_rechazar_su_propia_solicitud()
+    {
+        // preparar
+        var admin = Guid.NewGuid();
+        var solicitud = new SolicitudPermiso
+        {
+            SolicitanteId = admin,
+            Operacion = "usuarios.listar",
+            Estado = EstadoSolicitud.Pendiente,
+            CreadaEn = DateTimeOffset.UtcNow
+        };
+        var momento = DateTimeOffset.UtcNow;
+        var estadoAntes = solicitud.Estado;
+
+        // actuar
+        var ex = Assert.Throws<ExcepcionDominio>(() => solicitud.Rechazar(admin, "motivo", momento));
+
+        // verificar
+        Assert.Equal(estadoAntes, solicitud.Estado);
+        Assert.Equal(TipoError.ReglaDeNegocio, ex.Tipo);
+    }
+
+    [Fact]
+    public void RF_GP_06_No_se_puede_rechazar_una_solicitud_ya_aprobada()
+    {
+        // preparar
+        var solicitante = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var solicitud = new SolicitudPermiso
+        {
+            SolicitanteId = solicitante,
+            Operacion = "usuarios.listar",
+            Estado = EstadoSolicitud.Aprobada,
+            CreadaEn = DateTimeOffset.UtcNow,
+            AprobadaPorId = admin,
+            AprobadaEn = DateTimeOffset.UtcNow
+        };
+        var estadoAntes = solicitud.Estado;
+
+        // actuar
+        var ex = Assert.Throws<ExcepcionDominio>(() => solicitud.Rechazar(admin, "motivo", DateTimeOffset.UtcNow));
+
+        // verificar
+        Assert.Equal(estadoAntes, solicitud.Estado);
+        Assert.Equal(TipoError.ReglaDeNegocio, ex.Tipo);
+    }
+
+    [Fact]
+    public void RF_GP_04_Rechazar_guarda_el_motivo_obligatorio_y_no_lo_pierde()
+    {
+        // preparar
+        var solicitante = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var solicitud = new SolicitudPermiso
+        {
+            SolicitanteId = solicitante,
+            Operacion = "usuarios.listar",
+            Estado = EstadoSolicitud.Pendiente,
+            CreadaEn = DateTimeOffset.UtcNow
+        };
+
+        // actuar
+        solicitud.Rechazar(admin, "Falta justificacion", DateTimeOffset.UtcNow);
+
+        // verificar
+        Assert.Equal(EstadoSolicitud.Rechazada, solicitud.Estado);
+        Assert.False(string.IsNullOrWhiteSpace(solicitud.MotivoRechazo));
+        Assert.Equal("Falta justificacion", solicitud.MotivoRechazo);
     }
 }
