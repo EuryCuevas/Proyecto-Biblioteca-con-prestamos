@@ -119,7 +119,7 @@ public sealed class SolicitudPermiso
         Estado = EstadoSolicitud.Rechazada;
         RechazadaPorId = adminId;
         RechazadaEn = momento;
-        MotivoRechazo = motivo.Trim();
+        // MotivoRechazo = motivo.Trim(); // defecto C6
     }
 
     public void Aplicar(DateTimeOffset momento)
