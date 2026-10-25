@@ -41,7 +41,7 @@ public sealed class ServicioDeSolicitudes(
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
         return await db.SolicitudesPermiso
             .AsNoTracking()
-            .Where(s => s.Estado == EstadoSolicitud.Pendiente)
+            .Where(s => s.Estado != EstadoSolicitud.Rechazada)
             .OrderBy(s => s.CreadaEn)
             .ToListAsync(cancelacion);
     }
