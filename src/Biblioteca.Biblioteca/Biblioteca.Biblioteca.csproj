@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Biblioteca.Nucleo\Biblioteca.Nucleo.csproj" />
+    <ProjectReference Include="..\Biblioteca.Permisos\Biblioteca.Permisos.csproj" />
   </ItemGroup>
 
   <ItemGroup>

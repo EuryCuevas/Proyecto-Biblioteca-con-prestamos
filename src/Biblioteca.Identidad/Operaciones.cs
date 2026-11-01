@@ -36,6 +36,14 @@ public static class Operaciones
     public const string DocumentosDescargar = "documentos.descargar";
     public const string DocumentosEliminar = "documentos.eliminar";
 
+    // --- Préstamos / Negocio (pieza 3) ---
+    public const string PrestamosSolicitar = "prestamos.solicitar";
+    public const string PrestamosAprobar = "prestamos.aprobar";
+    public const string PrestamosRechazar = "prestamos.rechazar";
+    public const string PrestamosDevolver = "prestamos.devolver";
+    public const string PrestamosDeclararPerdido = "prestamos.declararPerdido";
+    public const string PrestamosSolicitarEspecial = "prestamos.solicitarEspecial";
+
     // --- Auditoría (pieza 6, semana 14) ---
     public const string AuditoriaConsultar = "auditoria.consultar";
 }

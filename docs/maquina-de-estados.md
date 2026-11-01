@@ -127,7 +127,7 @@ terminal
 | Transiciones permitidas y prohibidas | `src/Biblioteca.Biblioteca/Prestamos/TransicionesPrestamo.cs` |
 | Entidad `Prestamo` | `src/Biblioteca.Biblioteca/Prestamos/Prestamo.cs` |
 | Restricción `CHECK` en SQL Server | `src/Biblioteca.Biblioteca/Persistencia/BibliotecaDbContext.cs` |
-| Pruebas de la estructura | `tests/Biblioteca.Biblioteca.Tests/MaquinaDeEstadosDelNegocioTests.cs` |
+| Pruebas de la estructura | `tests/Biblioteca.Biblioteca.Tests/MaquinaDeEstadosPrestamosTests.cs` |
 
 ---
 
@@ -148,7 +148,7 @@ proyectos distintos, y sus pruebas se mantienen separadas:
 dotnet test tests/Biblioteca.Biblioteca.Tests
 ```
 
-Las 19 pruebas comprueban, entre otras cosas:
+Las pruebas comprueban, entre otras cosas:
 
 - que hay entre 3 y 5 estados y que están declarados en un solo lugar;
 - que hay exactamente 3 estados terminales y que de ninguno sale ninguna transición;

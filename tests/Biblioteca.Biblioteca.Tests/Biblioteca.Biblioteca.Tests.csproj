@@ -21,6 +21,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Biblioteca.Biblioteca\Biblioteca.Biblioteca.csproj" />
+    <ProjectReference Include="..\..\src\Biblioteca.Permisos\Biblioteca.Permisos.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.0" />
   </ItemGroup>
 
 </Project>

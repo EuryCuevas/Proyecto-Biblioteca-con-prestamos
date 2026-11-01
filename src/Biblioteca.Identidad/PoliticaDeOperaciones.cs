@@ -50,6 +50,14 @@ public static class PoliticaDeOperaciones
             [Operaciones.DocumentosDescargar] = [Rol.Estandar, Rol.Administrador],
             [Operaciones.DocumentosEliminar] = [Rol.Estandar, Rol.Administrador],
 
+            // --- Préstamos / Negocio (pieza 3) ---
+            [Operaciones.PrestamosSolicitar] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.PrestamosAprobar] = [Rol.Administrador],
+            [Operaciones.PrestamosRechazar] = [Rol.Administrador],
+            [Operaciones.PrestamosDevolver] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.PrestamosDeclararPerdido] = [Rol.Administrador],
+            [Operaciones.PrestamosSolicitarEspecial] = [Rol.Estandar, Rol.Administrador],
+
             // --- Auditoría (RF-AUD-07: reservada al Administrador) ---
             [Operaciones.AuditoriaConsultar] = [Rol.Administrador],
         };

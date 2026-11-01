@@ -104,6 +104,9 @@ builder.Services.AddScoped<IServicioDeAdministracion, ServicioDeAdministracion>(
 builder.Services.AddScoped<IServicioDeSolicitudes, ServicioDeSolicitudes>();
 builder.Services.AddScoped<IServicioDePermisos, ServicioDePermisos>();
 
+// Préstamos / Negocio (pieza 3)
+builder.Services.AddScoped<Biblioteca.Biblioteca.Prestamos.IServicioDePrestamos, Biblioteca.Biblioteca.Prestamos.ServicioDePrestamos>();
+
 // El hash de contraseña se inyecta, no se instancia dentro del servicio, para que las
 // pruebas puedan sustituirlo por uno rápido. El algoritmo por defecto es PBKDF2 con sal
 // propia del usuario: es el que garantiza RF-CA-02 sin que escribamos criptografía a mano.

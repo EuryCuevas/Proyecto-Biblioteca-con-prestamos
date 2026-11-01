@@ -1041,6 +1041,15 @@ Invoke-RestMethod http://localhost:5XXX/usuarios -Headers @{ Authorization = "Be
 La respuesta debe ser un `ProblemDetails` **sin** traza de pila, sin ruta de archivo, sin
 nombre de tabla y sin la cadena de conexión. Sólo el mensaje del dominio.
 
+### 6.19 Préstamos / Módulo de negocio: solicitar, aprobar, rechazar, devolver, declarar perdido e integración con permisos (RF-NEG-02..06, RF-NEG-09)
+
+- **Estados y tabla única**: `src/Biblioteca.Biblioteca/Prestamos/EstadoPrestamo.cs`, `EstadosPrestamo.cs`, `TransicionesPrestamo.cs`. Estados entre 3 y 5 (`Solicitado`, `Activo`, `Devuelto`, `Rechazado`, `Perdido`). Los terminales `Devuelto`, `Rechazado`, `Perdido` no permiten salir (RF-NEG-05).
+- **Punto único**: todas las transiciones se resuelven en `src/Biblioteca.Biblioteca/Prestamos/ServicioDePrestamos.cs` usando `TransicionesPrestamo.PuedeOcurrir` / tabla `Permitidas` / `Prohibidas` (RD-04).
+- **Funcionalidades (RF-NEG-02)**: `Solicitar`, `Aprobar`, `Rechazar`, `Devolver`, `DeclararPerdido`, `SolicitarEspecial` (requiere permiso aprobado por Gestión de Permisos).
+- **Protección**: operaciones expuestas en `src/Biblioteca.Api/Controllers/PrestamosController.cs` con `[RequiereOperacion(...)]` y declaradas en `Biblioteca.Identidad/Operaciones.cs` y `PoliticaDeOperaciones.cs` (RF-NEG-06).
+- **Independencia**: la máquina de negocios no depende de los estados de Gestión de Permisos (RF-NEG-09).
+- **Integración real**: `tests/Biblioteca.Biblioteca.Tests/IntegracionPrestamosPermisosTests.cs` usa componentes reales de Permisos y Negocio, verifica rechazo sin permiso y permiso tras aprobación.
+
 ### 6.20 Gestión de permisos: solicitud, aprobación, rechazo y aplicación automática (RF-GP-01..07)
 
 Las solicitudes viven en las tablas `SolicitudPermiso` y `Permiso` (pieza 2). Las transiciones se resuelven en un único punto (`TransicionesSolicitud`), la autorización se verifica en el servidor y la aplicación del permiso es automática al aprobar (RF-GP-05). El permiso otorgado se consulta **en vivo** por el guard, sin necesidad de volver a iniciar sesión.
@@ -1477,10 +1486,10 @@ primer Administrador se nombra una vez sobre la base (§6.20) y a partir de ahí
 ## Pruebas
 
 ```powershell
-dotnet test tests/Biblioteca.Permisos.Tests
+dotnet test tests/Biblioteca.Biblioteca.Tests tests/Biblioteca.Permisos.Tests
 ```
 
-La suite anterior corre desde un clon limpio sin base de datos (RD-12). Para ejecutar el resto de pruebas de integración con SQL Server:
+Las suites anteriores corren desde un clon limpio sin base de datos (RD-12). Para ejecutar el resto de pruebas de integración con SQL Server:
 
 ```powershell
 dotnet test Biblioteca.sln
@@ -1490,12 +1499,14 @@ dotnet test Biblioteca.sln
 |---|---:|---|
 | `Biblioteca.Nucleo.Tests` | 10 | Tipos de error, contrato de auditoría |
 | `Biblioteca.Identidad.Tests` | 44 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
-| `Biblioteca.Biblioteca.Tests` | 32 | Estructura de la máquina de estados (RF-NEG-03/04/05) y relaciones del modelo de datos (RF-NEG-01, RD-03) |
-| `Biblioteca.Permisos.Tests` | 12 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio, pendientes solo Pendiente (RD-04, RD-12) |
+| `Biblioteca.Biblioteca.Tests` | 48 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, integración real con Gestión de permisos (RD-12) |
+| `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **208** | |
+| **Total** | **232** | |
 
 ## Defectos
+
+### Variante C (Práctica 2)
 
 | Defecto | Prueba que lo detecta | Comportamiento que comprueba |
 |---|---|---|
@@ -1505,3 +1516,12 @@ dotnet test Biblioteca.sln
 | 4 (Variante C) | `RF_GP_06_No_se_puede_rechazar_una_solicitud_ya_aprobada` | No se puede rechazar una solicitud ya aprobada; si la condición pasa de `Pendiente` a `!= Aplicada`, sí se permitiría. |
 | 5 (Variante C) | `RF_GP_01_Una_solicitud_nueva_nace_en_Pendiente` | Toda solicitud nace en `Pendiente` (`EstadosSolicitud.Inicial = Pendiente`); si nace en `Aprobada`, falla. |
 | 6 (Variante C) | `RF_GP_07_Un_administrador_no_puede_rechazar_su_propia_solicitud` | Nadie resuelve su propia solicitud al rechazar; si se elimina esa verificación, falla. |
+
+### Práctica 3
+
+| Defecto | Prueba que lo detecta | Comportamiento que comprueba |
+|---|---|---|
+| 1 | `RF_NEG_04_Prohibida_Solicitado_a_Devuelto_se_rechaza_y_estado_no_cambia` | `Solicitado → Devuelto` está en prohibidas; si se agrega a `Permitidas` en `TransicionesPrestamo`, la transición pasa a permitirse. |
+| 2 | `RF_NEG_05_Desde_estado_terminal_no_se_puede_salir_Devuelto` | Desde `Devuelto` no se puede salir; si se agrega una transición que parta del terminal, deja de ser terminal. |
+| 3 | `RD_07_Intentar_transicion_prohibida_desde_servicio_rechaza_y_no_cambia_estado` / validación de tabla | `Solicitado → Activo` requiere validación en punto único; si se elimina la verificación, se ejecuta sin cumplir condición. |
+| 4 | `Integracion_SolicitarEspecial_rechazado_sin_permiso_y_permitido_tras_aprobar_solicitud` | `SolicitarEspecial` depende de permiso aprobado por Gestión de Permisos; si se elimina la consulta, se permite sin aprobación. |
