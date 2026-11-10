@@ -4,6 +4,8 @@ using Biblioteca.Api.Seguridad;
 using Biblioteca.Biblioteca.Persistencia;
 using Biblioteca.Correo;
 using Biblioteca.Correo.Persistencia;
+using Biblioteca.Documentos;
+using Biblioteca.Documentos.Persistencia;
 using Biblioteca.Nucleo.Notificacion;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Acceso;
@@ -65,6 +67,11 @@ builder.Services.AddDbContextFactory<BibliotecaDbContext>(o => o.UseSqlServer(co
 builder.Services.AddDbContextFactory<PermisosDbContext>(o => o.UseSqlServer(conexion, sql =>
     sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
 
+// Pieza 3 del Core: Manejador de documentos (RF-DOC-*). El proveedor SQL Server
+// sigue registrado sólo en el host; la pieza no lo conoce (RD-01).
+builder.Services.AddDbContextFactory<DocumentosDbContext>(o => o.UseSqlServer(conexion, sql =>
+    sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
+
 // Un único reloj para todo el sistema (RD-11). Inyectarlo hace que los plazos de
 // 15 minutos y las vigencias sean comprobables con un reloj simulado en las pruebas.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -106,6 +113,22 @@ builder.Services.AddScoped<IServicioDePermisos, ServicioDePermisos>();
 
 // Préstamos / Negocio (pieza 3)
 builder.Services.AddScoped<Biblioteca.Biblioteca.Prestamos.IServicioDePrestamos, Biblioteca.Biblioteca.Prestamos.ServicioDePrestamos>();
+
+// Manejador de documentos (pieza 3 del Core, RF-DOC-*). La carpeta donde viven
+// los archivos es un dato de despliegue y llega por variables de entorno
+// Documentos__* (RD-10); en el contenedor apunta a un volumen con nombre para
+// que los archivos sobrevivan a destruirlo (RF-DOC-05).
+var opcionesDeDocumentos = new OpcionesDeDocumentos
+{
+    RutaDeArchivos = builder.Configuration["Documentos:RutaDeArchivos"] ?? "documentos",
+    TamanoMaximoEnBytes = long.TryParse(
+        builder.Configuration["Documentos:TamanoMaximoEnBytes"], out var tamano) && tamano > 0
+        ? tamano
+        : OpcionesDeDocumentos.TamanoMaximoPorDefecto
+};
+builder.Services.AddSingleton(opcionesDeDocumentos);
+builder.Services.AddSingleton<IAlmacenDeArchivos, AlmacenDeArchivosEnDisco>();
+builder.Services.AddScoped<IServicioDeDocumentos, ServicioDeDocumentos>();
 
 // El hash de contraseña se inyecta, no se instancia dentro del servicio, para que las
 // pruebas puedan sustituirlo por uno rápido. El algoritmo por defecto es PBKDF2 con sal
