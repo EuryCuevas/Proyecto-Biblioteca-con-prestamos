@@ -37,6 +37,9 @@ public sealed class BibliotecaDbContext(DbContextOptions<BibliotecaDbContext> op
             entidad.Property(r => r.Editorial).HasMaxLength(120);
             entidad.Property(r => r.Genero).HasMaxLength(60);
 
+            // Costo de reposición en USD: alimenta la multa del préstamo perdido.
+            entidad.Property(r => r.CostoReposicionUsd).HasColumnType("decimal(10,2)");
+
             // El ISBN identifica la obra. El índice es PARCIAL para no obligar a que
             // todos los recursos lo tengan: muchos materiales no lo llevan.
             entidad.HasIndex(r => r.Isbn)
@@ -116,6 +119,13 @@ public sealed class BibliotecaDbContext(DbContextOptions<BibliotecaDbContext> op
                 "Estado IN ('Solicitado','Activo','Devuelto','Rechazado','Perdido')"));
 
             entidad.Property(p => p.Motivo).HasMaxLength(400);
+
+            // Multa del préstamo perdido: costo en USD, tasa usada y multa en DOP,
+            // congelados al calcularse (no se recalculan con cada consulta).
+            entidad.Property(p => p.MultaUsd).HasColumnType("decimal(10,2)");
+            entidad.Property(p => p.TasaUsada).HasColumnType("decimal(10,4)");
+            entidad.Property(p => p.MultaDop).HasColumnType("decimal(12,2)");
+            entidad.Property(p => p.MultaCalculadaEn).HasColumnType("datetimeoffset");
 
             entidad.HasIndex(p => new { p.SocioId, p.Estado });
             entidad.HasIndex(p => new { p.EjemplarId, p.Estado });

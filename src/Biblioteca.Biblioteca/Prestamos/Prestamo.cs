@@ -42,4 +42,22 @@ public sealed class Prestamo
 
     /// <summary>Motivo, cuando el estado es <see cref="EstadoPrestamo.Rechazado"/> o <see cref="EstadoPrestamo.Perdido"/>.</summary>
     public string? Motivo { get; set; }
+
+    // ---- Multa del préstamo perdido ---------------------------------------
+    // Se calcula al declararse perdido: el costo de reposición del ejemplar, en
+    // USD, convertido a pesos dominicanos con la tasa del día obtenida de la
+    // API externa de tasas de cambio. Los cuatro valores quedan congelados en
+    // el préstamo para que la multa no se recalcule con cada consulta.
+
+    /// <summary>Costo de reposición del ejemplar en USD, congelado al calcular la multa.</summary>
+    public decimal? MultaUsd { get; set; }
+
+    /// <summary>Tasa USD→DOP usada en el cálculo.</summary>
+    public decimal? TasaUsada { get; set; }
+
+    /// <summary>Multa en pesos dominicanos: el costo de reposición convertido.</summary>
+    public decimal? MultaDop { get; set; }
+
+    /// <summary>Instante UTC en que se calculó la multa.</summary>
+    public DateTimeOffset? MultaCalculadaEn { get; set; }
 }

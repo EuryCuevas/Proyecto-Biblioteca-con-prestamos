@@ -24,6 +24,15 @@ public sealed class Recurso
     /// <summary>Un recurso retirado sale del catálogo nuevo, pero no del histórico.</summary>
     public bool Activo { get; set; } = true;
 
+    /// <summary>
+    /// Costo de reposición de una copia, en USD. Los libros se reponen
+    /// comprándolos en el exterior, por eso el costo está en dólares; al
+    /// declararse un préstamo perdido, la multa se calcula contra este valor
+    /// con la tasa del día. Puede faltar: no todos los recursos tienen precio
+    /// de reposición, y sin él no hay multa que calcular.
+    /// </summary>
+    public decimal? CostoReposicionUsd { get; set; }
+
     /// <summary>Copias físicas de esta obra.</summary>
     public ICollection<Ejemplar> Ejemplares { get; set; } = [];
 }

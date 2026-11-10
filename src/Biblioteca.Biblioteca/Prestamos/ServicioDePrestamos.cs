@@ -9,7 +9,8 @@ namespace Biblioteca.Biblioteca.Prestamos;
 
 public sealed class ServicioDePrestamos(
     IDbContextFactory<BibliotecaDbContext> fabrica,
-    IServicioDePermisos servicioDePermisos) : IServicioDePrestamos
+    IServicioDePermisos servicioDePermisos,
+    IProveedorDeTasaDeCambio proveedorDeTasa) : IServicioDePrestamos
 {
     public async Task<Prestamo> SolicitarAsync(Guid socioId, Guid ejemplarId, CancellationToken cancelacion = default)
     {
@@ -152,9 +153,41 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.Validacion("prestamo.motivoRequerido", "El motivo is obligatorio.");
         }
 
+        // ---- La multa del préstamo perdido --------------------------------
+        // El costo de reposición del ejemplar, en USD, convertido a pesos con la
+        // tasa del día que entrega la API externa. Todo se calcula ANTES de
+        // tocar el estado: si algo falta, el préstamo queda como estaba.
+        var ejemplar = await db.Ejemplares
+            .AsNoTracking()
+            .Include(e => e.Recurso)
+            .FirstOrDefaultAsync(e => e.Id == prestamo.EjemplarId, cancelacion);
+
+        var costoUsd = ejemplar?.Recurso?.CostoReposicionUsd;
+        if (costoUsd is null)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.costoDeReposicionAusente",
+                "El ejemplar no tiene costo de reposición registrado; la multa no puede calcularse.");
+        }
+
+        var tasa = await proveedorDeTasa.ObtenerAsync("USD", "DOP", cancelacion);
+        if (tasa is null)
+        {
+            // Sin clave definida o con la API caída: rechazo controlado con un
+            // mensaje comprensible (RD-07, RD-08). El préstamo NO cambia de
+            // estado y el resto del proyecto sigue funcionando.
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.tasaNoDisponible",
+                "La multa no pudo calcularse: el servicio de tasas de cambio no está disponible. Inténtelo más tarde.");
+        }
+
         prestamo.Estado = EstadoPrestamo.Perdido;
         prestamo.Motivo = motivo.Trim();
         prestamo.ResueltoEn = DateTimeOffset.UtcNow;
+        prestamo.MultaUsd = costoUsd.Value;
+        prestamo.TasaUsada = tasa.Valor;
+        prestamo.MultaDop = Math.Round(costoUsd.Value * tasa.Valor, 2);
+        prestamo.MultaCalculadaEn = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(cancelacion);
         return prestamo;
     }

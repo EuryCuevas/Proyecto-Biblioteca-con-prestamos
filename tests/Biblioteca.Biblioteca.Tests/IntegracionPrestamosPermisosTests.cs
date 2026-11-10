@@ -29,7 +29,7 @@ public class IntegracionPrestamosPermisosTests
         var fabricaBib = new FabricaBib(dbBib);
         var fabricaPer = new FabricaPerm(opcionesPer);
         var permisos = new ServicioDePermisos(fabricaPer);
-        var prestamos = new ServicioDePrestamos(fabricaBib, permisos);
+        var prestamos = new ServicioDePrestamos(fabricaBib, permisos, new TasaFija(63.5m));
 
         // actuar 1 - sin permiso aprobado
         var ex1 = Assert.Throws<ExcepcionDominio>(() => prestamos.SolicitarEspecialAsync(socio, ejemplar).GetAwaiter().GetResult());
@@ -78,5 +78,12 @@ public class IntegracionPrestamosPermisosTests
     {
         public PermisosDbContext CreateDbContext() => new PermisosDbContext(opciones);
         public Task<PermisosDbContext> CreateDbContextAsync(CancellationToken cancelacion = default) => Task.FromResult(new PermisosDbContext(opciones));
+    }
+
+    /// <summary>Proveedor de tasa de cambio de prueba: siempre entrega la misma tasa (RD-12, sin red).</summary>
+    private class TasaFija(decimal valor) : IProveedorDeTasaDeCambio
+    {
+        public Task<TasaDeCambio?> ObtenerAsync(string monedaBase, string monedaDestino, CancellationToken cancelacion = default)
+            => Task.FromResult<TasaDeCambio?>(new TasaDeCambio(valor, DateTimeOffset.UtcNow));
     }
 }

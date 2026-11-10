@@ -94,7 +94,7 @@ public class MaquinaDeEstadosPrestamosTests
         var pid = Guid.NewGuid();
         db.Prestamos.Add(new Prestamo { Id = pid, SocioId = socio, EjemplarId = ejemplar, Estado = EstadoPrestamo.Solicitado, SolicitadoEn = DateTimeOffset.UtcNow });
         db.SaveChanges();
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         var res = svc.AprobarAsync(pid, Guid.NewGuid()).GetAwaiter().GetResult();
         Assert.Equal(EstadoPrestamo.Activo, res.Estado);
     }
@@ -109,7 +109,7 @@ public class MaquinaDeEstadosPrestamosTests
         var pid = Guid.NewGuid();
         db.Prestamos.Add(new Prestamo { Id = pid, SocioId = socio, EjemplarId = ejemplar, Estado = EstadoPrestamo.Solicitado, SolicitadoEn = DateTimeOffset.UtcNow });
         db.SaveChanges();
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         var res = svc.RechazarAsync(pid, Guid.NewGuid(), "No disponible").GetAwaiter().GetResult();
         Assert.Equal(EstadoPrestamo.Rechazado, res.Estado);
         Assert.Equal("No disponible", res.Motivo);
@@ -125,7 +125,7 @@ public class MaquinaDeEstadosPrestamosTests
         var pid = Guid.NewGuid();
         db.Prestamos.Add(new Prestamo { Id = pid, SocioId = socio, EjemplarId = ejemplar, Estado = EstadoPrestamo.Activo, SolicitadoEn = DateTimeOffset.UtcNow, EntregadoEn = DateTimeOffset.UtcNow });
         db.SaveChanges();
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         var res = svc.DevolverAsync(pid, socio).GetAwaiter().GetResult();
         Assert.Equal(EstadoPrestamo.Devuelto, res.Estado);
     }
@@ -135,12 +135,14 @@ public class MaquinaDeEstadosPrestamosTests
     {
         using var db = CrearDb("t4");
         var socio = Guid.NewGuid(); var ejemplar = Guid.NewGuid();
+        var recurso = Guid.NewGuid();
         db.Socios.Add(new Socio { Id = socio, NumeroSocio = "S4", UsuarioId = Guid.NewGuid() });
-        db.Ejemplares.Add(new Ejemplar { Id = ejemplar, Codigo = "E4", RecursoId = Guid.NewGuid() });
+        db.Recursos.Add(new Recurso { Id = recurso, Titulo = "Refactoring", Autor = "Fowler", CostoReposicionUsd = 45m });
+        db.Ejemplares.Add(new Ejemplar { Id = ejemplar, Codigo = "E4", RecursoId = recurso });
         var pid = Guid.NewGuid();
         db.Prestamos.Add(new Prestamo { Id = pid, SocioId = socio, EjemplarId = ejemplar, Estado = EstadoPrestamo.Activo, SolicitadoEn = DateTimeOffset.UtcNow, EntregadoEn = DateTimeOffset.UtcNow });
         db.SaveChanges();
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         var res = svc.DeclararPerdidoAsync(pid, Guid.NewGuid(), "Extraviado").GetAwaiter().GetResult();
         Assert.Equal(EstadoPrestamo.Perdido, res.Estado);
         Assert.Equal("Extraviado", res.Motivo);
@@ -154,7 +156,7 @@ public class MaquinaDeEstadosPrestamosTests
         db.Socios.Add(new Socio { Id = socio, NumeroSocio = "S5", UsuarioId = Guid.NewGuid() });
         db.Ejemplares.Add(new Ejemplar { Id = ejemplar, Codigo = "E5", RecursoId = Guid.NewGuid() });
         db.SaveChanges();
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         var res = svc.SolicitarAsync(socio, ejemplar).GetAwaiter().GetResult();
         Assert.Equal(EstadoPrestamo.Solicitado, res.Estado);
     }
@@ -170,7 +172,7 @@ public class MaquinaDeEstadosPrestamosTests
         db.Prestamos.Add(new Prestamo { Id = pid, SocioId = socio, EjemplarId = ejemplar, Estado = EstadoPrestamo.Devuelto, SolicitadoEn = DateTimeOffset.UtcNow, ResueltoEn = DateTimeOffset.UtcNow });
         db.SaveChanges();
         var estadoAntes = EstadoPrestamo.Devuelto;
-        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso());
+        var svc = new ServicioDePrestamos(new FabricaBib(db), new PermisosFalso(), new TasaFija(63.5m));
         Assert.Throws<ExcepcionDominio>(() => svc.AprobarAsync(pid, Guid.NewGuid()).GetAwaiter().GetResult());
         var estadoDespues = EstadoPrestamo.Devuelto;
         Assert.Equal(estadoAntes, estadoDespues);
@@ -203,5 +205,12 @@ public class MaquinaDeEstadosPrestamosTests
     {
         public Task<HashSet<string>> OperacionesDeAsync(Guid usuarioId, CancellationToken cancelacion = default) => Task.FromResult(new HashSet<string> { "prestamos.especial" });
         public Task OtorgarAsync(Guid usuarioId, string operacion, Guid solicitudId, DateTimeOffset momento, CancellationToken cancelacion = default) => Task.CompletedTask;
+    }
+
+    /// <summary>Proveedor de tasa de cambio de prueba: siempre entrega la misma tasa (RD-12, sin red).</summary>
+    private class TasaFija(decimal valor) : IProveedorDeTasaDeCambio
+    {
+        public Task<TasaDeCambio?> ObtenerAsync(string monedaBase, string monedaDestino, CancellationToken cancelacion = default)
+            => Task.FromResult<TasaDeCambio?>(new TasaDeCambio(valor, DateTimeOffset.UtcNow));
     }
 }

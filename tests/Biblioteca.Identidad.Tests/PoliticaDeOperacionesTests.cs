@@ -81,7 +81,10 @@ public class PoliticaDeOperacionesTests
         Operaciones.DocumentosSubir,
         Operaciones.DocumentosListar,
         Operaciones.DocumentosDescargar,
-        Operaciones.DocumentosEliminar
+        Operaciones.DocumentosEliminar,
+        Operaciones.PrestamosSolicitar,
+        Operaciones.PrestamosDevolver,
+        Operaciones.PrestamosSolicitarEspecial
     ];
 
     [Theory]

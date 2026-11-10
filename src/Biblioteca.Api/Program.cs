@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Biblioteca.Api.Integraciones;
 using Biblioteca.Api.ManiojoDeErrores;
 using Biblioteca.Api.Seguridad;
 using Biblioteca.Biblioteca.Persistencia;
@@ -113,6 +114,16 @@ builder.Services.AddScoped<IServicioDePermisos, ServicioDePermisos>();
 
 // Préstamos / Negocio (pieza 3)
 builder.Services.AddScoped<Biblioteca.Biblioteca.Prestamos.IServicioDePrestamos, Biblioteca.Biblioteca.Prestamos.ServicioDePrestamos>();
+
+// API externa de tasas de cambio: la multa del préstamo perdido se calcula con
+// la tasa USD→DOP del día. La clave llega por ApiTasaDeCambio__Clave desde el
+// .env no versionado (RD-10) y nunca se registra en trazas (RD-08).
+builder.Services.AddHttpClient("tasas", cliente => cliente.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddSingleton<Biblioteca.Biblioteca.Prestamos.IProveedorDeTasaDeCambio>(
+    proveedor => new ClienteDeTasaDeCambio(
+        proveedor.GetRequiredService<IHttpClientFactory>(),
+        builder.Configuration["ApiTasaDeCambio:Clave"] ?? string.Empty,
+        builder.Configuration["ApiTasaDeCambio:UrlBase"] ?? ClienteDeTasaDeCambio.UrlPorDefecto));
 
 // Manejador de documentos (pieza 3 del Core, RF-DOC-*). La carpeta donde viven
 // los archivos es un dato de despliegue y llega por variables de entorno

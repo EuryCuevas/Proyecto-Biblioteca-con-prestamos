@@ -70,6 +70,9 @@ namespace Biblioteca.Api.Migraciones.Biblioteca
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal?>("CostoReposicionUsd")
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<string>("Editorial")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
@@ -121,6 +124,15 @@ namespace Biblioteca.Api.Migraciones.Biblioteca
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
 
+                    b.Property<DateTimeOffset?>("MultaCalculadaEn")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("MultaDop")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal?>("MultaUsd")
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<DateTimeOffset?>("ResueltoEn")
                         .HasColumnType("datetimeoffset");
 
@@ -129,6 +141,9 @@ namespace Biblioteca.Api.Migraciones.Biblioteca
 
                     b.Property<DateTimeOffset>("SolicitadoEn")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("TasaUsada")
+                        .HasColumnType("decimal(10,4)");
 
                     b.HasKey("Id");
 
