@@ -153,6 +153,11 @@ builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 builder.Services.AddScoped<IEncolaCorreo, EncolaCorreo>();
 builder.Services.AddScoped<SmtpEntregador>();
 
+// Lectura de la cola para el Administrador: sin SMTP ni acceso a la base —el caso
+// del contenedor— es la vía para recuperar el enlace de activación y el código de
+// recuperación (RF-NOT-08/09).
+builder.Services.AddScoped<IConsultaDeCorreo, ConsultaDeCorreo>();
+
 // =============================================================================================
 // Auditoría: en la Práctica 1 no se persiste; se califica en la semana 14. El puerto ya
 // existe para que las piezas publiquen entradas sin acoplarse a la pieza 6.
@@ -204,8 +209,13 @@ builder.Services.AddControllers(opciones =>
 
 var app = builder.Build();
 
-// Aplica las migraciones de las tres piezas al arrancar.
+// Aplica las migraciones de las cinco piezas al arrancar.
 await Biblioteca.Api.ExtensionesDeMigracion.AplicarMigracionesAsync(app.Services);
+
+// Siembra el primer Administrador, el socio de demostración y el catálogo mínimo,
+// SÓLO si la base está vacía y las variables Siembra__* están definidas. Ver
+// SiembraInicial: sin esto, revisar el proyecto en contenedor sería imposible.
+await Biblioteca.Api.SiembraInicial.SembrarAsync(app.Services, app.Configuration);
 
 // Traduce los rechazos controlados a respuestas HTTP limpias, sin filtrar internals (RD-08).
 app.UseMiddleware<ManejadorDeExcepciones>();

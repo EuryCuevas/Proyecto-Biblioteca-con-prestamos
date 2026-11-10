@@ -46,4 +46,7 @@ public static class Operaciones
 
     // --- Auditoría (pieza 6, semana 14) ---
     public const string AuditoriaConsultar = "auditoria.consultar";
+
+    // --- Correo (soporte de revisión en contenedor) ---
+    public const string CorreoConsultarCola = "correo.consultarCola";
 }

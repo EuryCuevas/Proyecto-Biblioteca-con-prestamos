@@ -35,6 +35,7 @@ public class PoliticaDeOperacionesTests
         Operaciones.SolicitudesListarPendientes,
         Operaciones.SolicitudesAprobar,
         Operaciones.SolicitudesRechazar,
+        Operaciones.CorreoConsultarCola,
         Operaciones.AuditoriaConsultar
     ];
 

@@ -60,6 +60,9 @@ public static class PoliticaDeOperaciones
 
             // --- Auditoría (RF-AUD-07: reservada al Administrador) ---
             [Operaciones.AuditoriaConsultar] = [Rol.Administrador],
+
+            // --- Correo: lectura de la cola, reservada al Administrador ---
+            [Operaciones.CorreoConsultarCola] = [Rol.Administrador],
         };
 
     /// <summary>Devuelve los roles autorizados para la operación, o vacío si no está declarada.</summary>
