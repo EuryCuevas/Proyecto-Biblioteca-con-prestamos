@@ -1,0 +1,30 @@
+# Nada de esto entra en la imagen ni en el contexto de build.
+
+# RD-10: la clave de la API externa y TODA la configuración con credenciales viven
+# en .env, que no se versiona. Si .env entrara en el contexto, la clave quedaría
+# dentro de la imagen aunque el archivo no estuviera en el repositorio.
+.env
+.env.*
+
+# Artefactos de compilación y resultados de pruebas.
+**/bin/
+**/obj/
+TestResults/
+*.trx
+
+# Control de versiones e IDEs.
+.git/
+.gitignore
+.gitattributes
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Documentación y pruebas: no se compilan en la imagen (la publicación va por el
+# proyecto de la API, no por la solución completa).
+docs/
+tests/
+*.md
+*.pdf

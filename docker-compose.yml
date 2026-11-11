@@ -1,0 +1,60 @@
+# Composición del proyecto: la API y su base de datos, con un solo comando.
+#
+#     docker compose up --build
+#
+# Sólo la API publica puerto (http://localhost:8080). La base de datos no se
+# expone: la API se comunica con ella por el nombre de servicio «db», dentro de la
+# red de la composición, nunca por localhost.
+#
+# Las credenciales llegan del archivo .env —copia de .env.example— que no se
+# versiona (RD-10): la clave de la API externa no está en este archivo, ni en la
+# imagen, ni en el historial.
+#
+# Los volúmenes con nombre «documentos» (RF-DOC-05) y «datos-sql» (RD-09) conservan
+# los archivos y la base a través de `docker compose down` SIN -v. Con -v se borran.
+
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    volumes:
+      # Archivos de documentos fuera de la imagen: destruir el contenedor no los
+      # destruye (RF-DOC-05).
+      - documentos:/var/biblioteca/documentos
+    depends_on:
+      # La API no arranca hasta que la base acepta conexiones: la composición
+      # espera el healthcheck del servicio db.
+      db:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/salud"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      # Datos de la base en su propio volumen (RD-09).
+      - datos-sql:/var/opt/mssql
+    healthcheck:
+      # $$ escapado: la contraseña la expande el shell del contenedor db al
+      # ejecutarse el chequeo, no la composición al leer el archivo.
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  documentos:
+  datos-sql:
