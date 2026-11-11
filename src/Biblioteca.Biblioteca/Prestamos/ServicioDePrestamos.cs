@@ -28,6 +28,22 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.Validacion("prestamo.ejemplarNoExiste", "El ejemplar no existe.");
         }
 
+        // La disponibilidad se deriva de los préstamos vivos: no hay columna
+        // «Disponible» (ver Ejemplar). Se comprueba aquí para responder con el
+        // rechazo controlado; el índice único UX_Prestamo_EjemplarVivo queda de
+        // garantía contra dos solicitudes simultáneas (RD-07).
+        var enUso = await db.Prestamos.AnyAsync(
+            p => p.EjemplarId == ejemplarId
+                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo),
+            cancelacion);
+
+        if (enUso)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar ya tiene un préstamo vivo: no se puede pedir hasta que se devuelva o se resuelva.");
+        }
+
         var prestamo = new Prestamo
         {
             Id = Guid.NewGuid(),
@@ -206,6 +222,19 @@ public sealed class ServicioDePrestamos(
         if (ejemplar is null)
         {
             throw ExcepcionDominio.Validacion("prestamo.ejemplarNoExiste", "El ejemplar no existe.");
+        }
+
+        // Misma regla que SolicitarAsync: la disponibilidad se deriva de los
+        // préstamos vivos y el rechazo es controlado (RD-07), no un error de base.
+        var enUso = db.Prestamos.Any(
+            p => p.EjemplarId == ejemplarId
+                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo));
+
+        if (enUso)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar ya tiene un préstamo vivo: no se puede pedir hasta que se devuelva o se resuelva.");
         }
 
         // Operación que requiere un permiso concedido por Gestión de Permisos
