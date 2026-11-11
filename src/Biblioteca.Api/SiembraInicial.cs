@@ -36,6 +36,12 @@ public static class SiembraInicial
     /// <summary>Id fijo del ejemplar de demostración, documentado en el README.</summary>
     public static readonly Guid EjemplarDemoId = new("22222222-2222-2222-2222-222222222222");
 
+    /// <summary>
+    /// Segundo ejemplar del recurso demo: permite repetir el flujo de préstamos
+    /// (solicitar → aprobar → declarar-perdido) sin reiniciar la base.
+    /// </summary>
+    public static readonly Guid EjemplarDemo2Id = new("33333333-3333-3333-3333-333333333333");
+
     public static async Task SembrarAsync(
         IServiceProvider servicios,
         IConfiguration configuracion,
@@ -141,6 +147,15 @@ public static class SiembraInicial
                     Id = EjemplarDemoId,
                     RecursoId = RecursoDemoId,
                     Codigo = "DEMO-1",
+                    IngresadoEn = ahora,
+                    Retirado = false
+                });
+
+                db.Ejemplares.Add(new Ejemplar
+                {
+                    Id = EjemplarDemo2Id,
+                    RecursoId = RecursoDemoId,
+                    Codigo = "DEMO-2",
                     IngresadoEn = ahora,
                     Retirado = false
                 });

@@ -16,6 +16,26 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
         return Guid.Parse(id!);
     }
 
+    // Las respuestas van por un registro plano, no por la entidad: la entidad trae
+    // las navegaciones Socio↔Prestamos cargadas —Entity Framework las repuebla por
+    // los dos extremos— y System.Text.Json se encuentra un ciclo infinito que
+    // revienta la respuesta con un 500. Proyectar aquí también cumple RD-08: quien
+    // llama ve el préstamo, no el grafo interno del ORM.
+    private static RespuestaPrestamo Proyectar(Prestamo prestamo) => new(
+        prestamo.Id,
+        prestamo.SocioId,
+        prestamo.EjemplarId,
+        prestamo.Estado,
+        prestamo.SolicitadoEn,
+        prestamo.EntregadoEn,
+        prestamo.ResueltoEn,
+        prestamo.FechaLimite,
+        prestamo.Motivo,
+        prestamo.MultaUsd,
+        prestamo.TasaUsada,
+        prestamo.MultaDop,
+        prestamo.MultaCalculadaEn);
+
     [HttpPost("solicitar")]
     [RequiereOperacion(Operaciones.PrestamosSolicitar)]
     [ProducesResponseType(StatusCodes.Status201Created)]
@@ -24,7 +44,7 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> Solicitar([FromBody] SolicitudPrestamo peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.SolicitarAsync(UsuarioActual(), peticion.EjemplarId, cancelacion);
-        return StatusCode(StatusCodes.Status201Created, prestamo);
+        return StatusCode(StatusCodes.Status201Created, Proyectar(prestamo));
     }
 
     [HttpPost("aprobar")]
@@ -35,7 +55,7 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> Aprobar([FromBody] PrestamoId peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.AprobarAsync(peticion.Id, UsuarioActual(), cancelacion);
-        return Ok(prestamo);
+        return Ok(Proyectar(prestamo));
     }
 
     [HttpPost("rechazar")]
@@ -46,7 +66,7 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> Rechazar([FromBody] PrestamoRechazar peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.RechazarAsync(peticion.Id, UsuarioActual(), peticion.Motivo, cancelacion);
-        return Ok(prestamo);
+        return Ok(Proyectar(prestamo));
     }
 
     [HttpPost("devolver")]
@@ -57,7 +77,7 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> Devolver([FromBody] PrestamoId peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.DevolverAsync(peticion.Id, UsuarioActual(), cancelacion);
-        return Ok(prestamo);
+        return Ok(Proyectar(prestamo));
     }
 
     [HttpPost("declarar-perdido")]
@@ -68,7 +88,7 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> DeclararPerdido([FromBody] PrestamoRechazar peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.DeclararPerdidoAsync(peticion.Id, UsuarioActual(), peticion.Motivo, cancelacion);
-        return Ok(prestamo);
+        return Ok(Proyectar(prestamo));
     }
 
     [HttpPost("solicitar-especial")]
@@ -79,10 +99,29 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
     public async Task<IActionResult> SolicitarEspecial([FromBody] SolicitudPrestamo peticion, CancellationToken cancelacion)
     {
         var prestamo = await prestamos.SolicitarEspecialAsync(UsuarioActual(), peticion.EjemplarId, cancelacion);
-        return StatusCode(StatusCodes.Status201Created, prestamo);
+        return StatusCode(StatusCodes.Status201Created, Proyectar(prestamo));
     }
 
     public sealed record SolicitudPrestamo(Guid EjemplarId);
     public sealed record PrestamoId(Guid Id);
     public sealed record PrestamoRechazar(Guid Id, string Motivo);
+
+    /// <summary>
+    /// Lo que se devuelve de un préstamo: sus datos, sin las navegaciones de la
+    /// entidad ni nada del grafo interno de Entity Framework.
+    /// </summary>
+    public sealed record RespuestaPrestamo(
+        Guid Id,
+        Guid SocioId,
+        Guid EjemplarId,
+        EstadoPrestamo Estado,
+        DateTimeOffset SolicitadoEn,
+        DateTimeOffset? EntregadoEn,
+        DateTimeOffset? ResueltoEn,
+        DateTimeOffset? FechaLimite,
+        string? Motivo,
+        decimal? MultaUsd,
+        decimal? TasaUsada,
+        decimal? MultaDop,
+        DateTimeOffset? MultaCalculadaEn);
 }
