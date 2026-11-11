@@ -6,7 +6,17 @@ Proyecto final del curso. Contiene dos partes:
 - **El módulo de negocio**, en este caso **Biblioteca**: catálogo de recursos, préstamos,
   devoluciones y disponibilidad.
 
-**Práctica 1 — Control de acceso (Bloque 2, Semana 4).**
+Prácticas entregadas sobre este repositorio:
+
+1. **Práctica 1** — Control de acceso (Bloque 2, Semana 4).
+2. **Práctica 2** — Gestión de permisos (pieza 2 del Core).
+3. **Práctica 3** — Módulo de negocio completo: préstamos, devoluciones y máquina de estados.
+4. **Práctica 4** — Manejador de documentos (pieza 3 del Core), contenedor con
+   `docker compose`, volumen persistente y API externa de tasas de cambio.
+
+> Para revisar el proyecto rápido: levanta la composición con un comando y sigue la
+> sección [«Contenedor»](#contenedor). El resto de este documento es el arranque y la
+> verificación local, pieza por pieza.
 
 ---
 
@@ -21,6 +31,10 @@ Proyecto final del curso. Contiene dos partes:
 7. [Dónde está cada cosa](#7-dónde-está-cada-cosa)
 8. [Qué NO incluye esta práctica](#8-qué-no-incluye-esta-práctica)
 
+- [Contenedor](#contenedor)
+- [API externa](#api-externa)
+- [Pruebas](#pruebas)
+
 ---
 
 ## 1. Requisitos previos
@@ -31,6 +45,7 @@ Proyecto final del curso. Contiene dos partes:
 | **SQL Server** | 2022 o superior | Base de datos. Se desarrolla contra la instancia local. |
 | **SQL Server Management Studio** | 20 o superior | Administrar la base a mano |
 | **dotnet-ef** | 10.0.x | Sólo para crear migraciones nuevas |
+| **Docker + Compose** | Engine 24+ / Compose v2+ | Sólo para el [contenedor](#contenedor). No hace falta para el resto. |
 
 Comprobar que todo está en su sitio:
 
@@ -45,6 +60,10 @@ dotnet tool install --global dotnet-ef --version 10.*
 ---
 
 ## 2. Puesta en marcha
+
+> La vía corta para verlo corriendo es la composición: un comando, sin SQL Server local
+> ni variables de sesión. Ver la sección [«Contenedor»](#contenedor). Lo que sigue es el
+> arranque de desarrollo, pieza por pieza.
 
 ### Paso 1 — Definir la cadena de conexión
 
@@ -144,6 +163,14 @@ Los nombres y su propósito están también en [`.env.example`](.env.example).
 | `Correo__UsarSsl` | No | `true` para STARTTLS. Por defecto `true`. |
 | `Correo__Remitente` | No | Dirección desde la que se envía. Sin ella el emisor avisa que falta y termina con código 1. |
 | `Correo__UrlBasePublica` | **Sí** | Base **absoluta** de los enlaces que van en el correo (activación y recuperación), p. ej. `https://biblioteca.ejemplo.test`. Sin ella la API no arranca. En `Development` `appsettings.Development.json` trae `http://localhost:5113`. |
+| `Siembra__AdminCorreo` | No | Correo del **primer Administrador** que siembra el arranque si la base está vacía. Sin ella no se siembra y el primer Administrador se nombra sobre la base (§6.20). |
+| `Siembra__AdminContrasena` | No | Su contraseña. Debe cumplir la política (RF-CA-14); si no la cumple, la siembra se omite y queda aviso en el log. |
+| `Siembra__DemoCorreo` | No | Correo del **socio de demostración** (Estandar) sembrado con el Administrador. |
+| `Siembra__DemoContrasena` | No | Su contraseña. Misma política. |
+| `ApiTasaDeCambio__Clave` | No | Clave de la **API externa de tasas de cambio**. Sin ella o con la API caída, la multa del préstamo perdido se rechaza de forma controlada (ver [«API externa»](#api-externa)). Nunca se versiona. |
+| `Documentos__RutaDeArchivos` | No | Carpeta de los archivos subidos (piezas de documentos). Por defecto `documentos`; en la composición es el volumen con nombre (RF-DOC-05). |
+| `Documentos__TamanoMaximoEnBytes` | No | Límite por subida. Por defecto 25 MB. |
+| `MSSQL_SA_PASSWORD` | No (sólo compose) | Contraseña del SQL Server del servicio `db` de la composición. La lee Docker Compose, no la API. |
 
 ### Cómo comprobar que una variable está definida
 
@@ -210,8 +237,10 @@ src/
   Biblioteca.Nucleo/          Transversal: errores tipados, puertos (auditoría, correo), configuración
   Biblioteca.Identidad/       PIEZA 1 del Core. Usuario, sesión, acceso, roles, registro, contraseñas
   Biblioteca.Correo/          Cola de correo y entrega SMTP
+  Biblioteca.Permisos/        PIEZA 2 del Core. Solicitudes de permiso y permisos otorgados
+  Biblioteca.Documentos/      PIEZA 3 del Core. Manejador de documentos (RF-DOC-*)
   Biblioteca.Biblioteca/      MÓDULO DE NEGOCIO. Catálogo, socios, préstamos y sus relaciones
-  Biblioteca.Api/             Host HTTP. Configuración, DI, migraciones, traducción de errores
+  Biblioteca.Api/             Host HTTP. Configuración, DI, migraciones, cliente de la API externa, siembra
 
 tools/
   Biblioteca.Correo.Enviador/ Proceso independiente que envía los correos encolados
@@ -219,7 +248,9 @@ tools/
 tests/
   Biblioteca.Nucleo.Tests/      Contratos del núcleo transversal
   Biblioteca.Identidad.Tests/   Política de operaciones, guard de arranque, contraseñas, tokens
-  Biblioteca.Biblioteca.Tests/  Máquina de estados del negocio y relaciones del modelo de datos
+  Biblioteca.Permisos.Tests/    Máquina de estados de solicitudes (RF-GP-*)
+  Biblioteca.Documentos.Tests/  Manejador de documentos sin levantar la aplicación (RD-12)
+  Biblioteca.Biblioteca.Tests/  Máquina de estados del negocio, relaciones y multa del préstamo perdido
   Biblioteca.Api.Tests/         Arranque real contra SQL Server y flujos de extremo a extremo
 
 docs/
@@ -452,15 +483,27 @@ git ls-files | Select-String -Pattern "\.env$|appsettings\.Local\.json|\.pfx$|\.
 
 Sin resultados: esos patrones están en `.gitignore` y nunca se versionan (RD-10).
 
-**Comprobación 4 — `.env.example` sólo documenta nombres:**
+**Comprobación 4 — `.env.example` trae valores de EJEMPLO, no secretos:**
 
 ```powershell
 Get-Content .env.example
 ```
 
-Los valores de `Correo__Usuario`, `Correo__Contrasena`, `Correo__Remitente` y
-`Correo__UrlBasePublica` aparecen **vacíos**. El de `ConnectionStrings__Biblioteca` aparece con
-la configuración de desarrollo, que no contiene contraseña porque usa autenticación de Windows.
+Desde la Práctica 4 la plantilla trae valores de ejemplo que hacen arrancar la composición
+sin editar nada (credenciales locales de SQL Server, usuarios de siembra de demostración).
+Lo que **no** trae es ningún secreto real: la clave de la API externa va como marcador
+(`pegar-aqui-tu-clave-de-exchangerate-api`) y los valores de SMTP van vacíos. `.env`, la
+copia con datos reales, está en `.gitignore` y nunca se versiona.
+
+**Comprobación 5 — la clave de la API externa nunca pasó por el historial:**
+
+```powershell
+git log --all --oneline -- .env
+git grep -n "exchangerate-api.com/v6/" -- src
+```
+
+Sin resultados: la clave viaja por la variable `ApiTasaDeCambio__Clave`, y el único sitio
+donde aparece la URL de la API es la constante del cliente — sin clave alguna.
 
 ### 6.10 La exigencia de rol de cada operación está en un solo punto (RF-CA-05)
 
@@ -1032,7 +1075,7 @@ Un correo enviado **no** aparece como `Pendiente` en la segunda ejecución.
 El correo se envía. **Esto es lo que prueba RF-NOT-09**: el envío no depende del flujo
 que creó el correo.
 
-### 6.19 Los fallos internos no se filtran (RD-08)
+### RD-08 (repaso del host): los fallos internos no se filtran
 
 ```powershell
 Invoke-RestMethod http://localhost:5XXX/usuarios -Headers @{ Authorization = "Bearer token-invalido" } -ErrorAction SilentlyContinue
@@ -1050,13 +1093,41 @@ nombre de tabla y sin la cadena de conexión. Sólo el mensaje del dominio.
 - **Independencia**: la máquina de negocios no depende de los estados de Gestión de Permisos (RF-NEG-09).
 - **Integración real**: `tests/Biblioteca.Biblioteca.Tests/IntegracionPrestamosPermisosTests.cs` usa componentes reales de Permisos y Negocio, verifica rechazo sin permiso y permiso tras aprobación.
 
+#### 6.19a La multa del préstamo perdido usa una API externa
+
+`DeclararPerdido` calcula la multa como el **costo de reposición del ejemplar en USD** (columna
+`CostoReposicionUsd` de `Recurso`) convertido a pesos dominicanos con la **tasa del día** de una
+API externa de tasas de cambio. El cálculo entero vive en el punto único del dominio
+(`ServicioDePrestamos.DeclararPerdidoAsync`), que pide la tasa por el puerto
+`IProveedorDeTasaDeCambio`; la implementación HTTP es cosa del host (`RD-02`), así que el
+negocio se prueba sin red con un proveedor falso (RD-12). Ver la sección
+[«API externa»](#api-externa) para el comportamiento sin clave y con clave real.
+
+La multa queda **congelada** en el préstamo (`MultaUsd`, `TasaUsada`, `MultaDop`,
+`MultaCalculadaEn`): consultar el préstamo después no la recalcula con otra tasa.
+
+#### 6.19b Un ejemplar ya prestado se rechaza de forma controlada
+
+Pedir un ejemplar con un préstamo vivo (`Solicitado` o `Activo`) responde `422` con
+`prestamo.ejemplarNoDisponible`, igual que el resto de rechazos del dominio (RD-07). La
+disponibilidad **no** es una columna de `Ejemplar`: se deriva de los préstamos vivos, con el
+índice único filtrado `UX_Prestamo_EjemplarVivo` de garantía frente a dos solicitudes
+simultáneas.
+
+```powershell
+# Respuesta esperada (422):
+{"title":"El ejemplar ya tiene un préstamo vivo: no se puede pedir hasta que se devuelva o se resuelva.","status":422,"codigo":"prestamo.ejemplarNoDisponible"}
+```
+
 ### 6.20 Gestión de permisos: solicitud, aprobación, rechazo y aplicación automática (RF-GP-01..07)
 
 Las solicitudes viven en las tablas `SolicitudPermiso` y `Permiso` (pieza 2). Las transiciones se resuelven en un único punto (`TransicionesSolicitud`), la autorización se verifica en el servidor y la aplicación del permiso es automática al aprobar (RF-GP-05). El permiso otorgado se consulta **en vivo** por el guard, sin necesidad de volver a iniciar sesión.
 
 ```powershell
 # Preparación: tener un usuario Estándar y un usuario Administrador.
-# (Usar los creados en los pasos anteriores o crear con herramientas SQL/SSMS)
+# - En la composición ya están sembrados (ver «Contenedor»): admin@biblioteca.local
+#   y demo@biblioteca.local, ambos socios de la biblioteca.
+# - En local, usa los creados en los pasos anteriores o créalos con SSMS.
 ```
 
 #### 6.20a Crear una solicitud (RF-GP-01)
@@ -1355,6 +1426,75 @@ credencial cerrada. Son las que vigilan el hilo de §6.10.
 
 ---
 
+### 6.22 Manejador de documentos: subir, listar, descargar y eliminación lógica (RF-DOC-01..04)
+
+La pieza 3 del Core vive en `src/Biblioteca.Documentos` con su propio contexto
+(`DocumentosDbContext`, la quinta migración) y su propia tabla `Documento`. El archivo físico
+se guarda fuera de la base, en un almacén por contenido sin nombre de usuario en la ruta
+(`{id}.bin`), de modo que nadie puede deducir dueño o contenido desde el sistema de archivos.
+La pieza no conoce el proveedor de base ni HTTP: el host registra el almacén y las opciones
+(RD-01, RD-02).
+
+Todas las operaciones exigen sesión válida (`[RequiereOperacion]` con las operaciones
+`Documentos*`, declaradas en `PoliticaDeOperaciones` como Estándar o Administrador, RD-06/07).
+
+#### 6.22a Subir (RF-DOC-01)
+
+```powershell
+$tok = "...credencial de sesión de un usuario..."
+curl.exe -s -X POST http://localhost:8080/documentos -H "Authorization: Bearer $tok" -F "archivo=@informe.pdf"
+```
+
+Respuesta `201 Created` con el documento: `id`, `nombre`, `tipo` (MIME que reporta el
+cliente), `tamanoEnBytes`, `subidoPor` (Id del usuario), `subidoEn`. Se registran los cinco
+datos del criterio.
+
+Rechazos controlados (RD-07): sin archivo o sin nombre → `400`; sin sesión → `401`; el archivo
+que excede el límite (`Documentos__TamanoMaximoEnBytes`, 25 MB por defecto) → `422`
+`documento.demasiadoGrande`.
+
+#### 6.22b Listar sin ver los ajenos (RF-DOC-02)
+
+```powershell
+curl.exe -s http://localhost:8080/documentos -H "Authorization: Bearer $tok"
+```
+
+- Un Estándar ve **sólo los suyos** (nunca los eliminados, nunca los de otros).
+- Un Administrador ve todos los vivos: la administración lo exige para atender reportes.
+- El registro lleva `subidoPor`: la lista se filtra en el servicio, no después.
+
+#### 6.22c Descargar: sólo el dueño o un Administrador (RF-DOC-03)
+
+```powershell
+curl.exe -s "http://localhost:8080/documentos/descargar?id=<guid>" -H "Authorization: Bearer $tok" -o informe.pdf
+```
+
+El dueño recibe `200` con el contenido y el `Content-Type`. Otro usuario Estándar recibe
+`403 documento.noEsDueno`; un id inexistente recibe `404` igual que uno eliminado, para no
+revelar qué existió (RD-08).
+
+#### 6.22d Eliminación lógica, no física (RF-DOC-04)
+
+```powershell
+curl.exe -s -X POST http://localhost:8080/documentos/eliminar -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -d '{\"id\":\"<guid>\"}'
+```
+
+`Eliminar` del dueño (o de un Administrador) marca `Eliminado = true` con fecha y quién. La
+fila y el archivo físico se conservan: el borrado es recuperable por base y el listado y la
+descarga dejan de verlo inmediatamente (responde `404`, igual que si nunca existió).
+
+#### 6.22e Los archivos sobreviven a destruir el contenedor (RF-DOC-05, RD-09)
+
+La ruta `Documentos__RutaDeArchivos` apunta al volumen con nombre `documentos` de la
+composición. Ver la sección [«Contenedor»](#contenedor): `docker compose down` **sin** `-v`
+deja el contenedor destruido y los archivos en su sitio; tras `up` el documento sigue
+descargándose y los usuarios siguen iniciando sesión (la base vive en su propio volumen).
+
+Todo lo anterior, sin levantar la aplicación: `tests/Biblioteca.Documentos.Tests` (18 pruebas,
+RD-12), contra el servicio real con almacén en carpeta temporal.
+
+---
+
 ## 7. Dónde está cada cosa
 
 ### Requisitos → código
@@ -1414,6 +1554,14 @@ credencial cerrada. Son las que vigilan el hilo de §6.10.
 | RF-NOT-13 — credenciales SMTP del entorno | `OpcionesCorreo` + `appsettings.json` (sólo nombres) |
 | **RF-NEG-03/04/05** — máquina de estados | `docs/maquina-de-estados.md` + `src/Biblioteca.Biblioteca/Prestamos/` |
 | RF-NEG-01 — las relaciones existen en el modelo de datos, no sólo en el diagrama | `BibliotecaDbContext.cs` + `tests/Biblioteca.Biblioteca.Tests/RelacionesDelModeloTests.cs` |
+| **RF-DOC-01..04** — subir, listar, descargar, eliminación lógica | `src/Biblioteca.Documentos/ServicioDeDocumentos.cs` + `DocumentosController.cs` (§6.22) |
+| RF-DOC-01..04 — comprobación automática | `tests/Biblioteca.Documentos.Tests/ServicioDeDocumentosTests.cs` (18 pruebas, RD-12) |
+| **RF-DOC-05 / RD-09** — archivos y base sobreviven a `down` sin `-v` | Volúmenes con nombre `documentos` y `datos-sql` en `docker-compose.yml` (§6.22e) |
+| **RD-06 (documentos)** — dueño o Administrador, rechazo explícito | `ServicioDeDocumentos` (`DescargarAsync`, `ListarAsync`) + `PoliticaDeOperaciones` |
+| **RD-07 (documentos)** — todo rechazo es controlado | `ServicioDeDocumentos` + `ManejadorDeExcepciones` (§6.22) |
+| **Multa con API externa** — la tasa del día para el préstamo perdido | Puerto `IProveedorDeTasaDeCambio` en la pieza de negocio; cliente HTTP en `src/Biblioteca.Api/Integraciones/ClienteDeTasaDeCambio.cs` (§6.19a, [«API externa»](#api-externa)) |
+| **`correo.consultarCola`** — leer la cola, sólo Administrador | `src/Biblioteca.Correo/ConsultaDeCorreo.cs` + `CorreoController.cs` |
+| **Siembra del primer Administrador** | `src/Biblioteca.Api/SiembraInicial.cs`, con credenciales por `Siembra__*` (RD-10) |
 | RD-03 — el Core no depende del negocio | Sección 4 de este README; §6.2 lo comprueba también en el modelo de datos |
 | RD-07 — validación de entrada | `PoliticaDeContrasenas`, `EncolaCorreo` |
 | RD-08 — errores sin filtrar | `ManejadorDeExcepciones` |
@@ -1427,7 +1575,8 @@ credencial cerrada. Son las que vigilan el hilo de §6.10.
 |---|---|
 | [`docs/diseno-de-componentes.md`](docs/diseno-de-componentes.md) | Mapa de componentes, reglas de dependencia, decisiones justificadas, qué NO incluye cada uno |
 | [`docs/maquina-de-estados.md`](docs/maquina-de-estados.md) | Estados, transiciones permitidas y prohibidas, diagrama |
-| [`.env.example`](.env.example) | Nombres de las variables de entorno y su propósito. **Sin valores.** |
+| [`.env.example`](.env.example) | Todas las variables de entorno con valores de ejemplo que arrancan la composición. **Sin secretos reales**: la clave de la API externa va aparte. |
+| [`Dockerfile`](Dockerfile) / [`docker-compose.yml`](docker-compose.yml) | Imagen multi-etapa y composición de un comando (ver «Contenedor») |
 
 ---
 
@@ -1439,12 +1588,10 @@ Para que quede claro que es alcance, y no omisión:
 |---|---|
 | Auditoría persistente (RF-AUD-*) | Semana 14, pieza 6 |
 | Registros de auditoría de RF-CA-08, RF-CA-13 y RF-CA-20 | Semana 14, pieza 6 |
-| Prueba completa de la máquina de estados del negocio | Semana 8. Aquí sólo la estructura |
-| Gestión de permisos de documentos (RF-CA-16 *del Core*, pieza 2 — no confundir con el enlace de un solo uso de esta práctica) | Semanas 6-8 |
-| Manejador de documentos (RF-DOC-*) | Semana 9 |
+| Gestión de permisos **de documentos** (RF-CA-16 *del Core*, pieza 2 — no confundir con el enlace de un solo uso) | Semanas 6-8 |
 | Notificaciones al usuario y plantillas de correo (RF-NOT-01..07) | Semanas 7-8 |
 | Reportes (RF-REP-*) | Semana 12 |
-| Préstamos, devoluciones y disponibilidad (lógica de negocio) | Semanas posteriores |
+| Auditoría de las operaciones de documentos (RF-DOC-06) | Semana 14, pieza 6 |
 
 ### Endpoints disponibles ahora
 
@@ -1471,6 +1618,17 @@ Para que quede claro que es alcance, y no omisión:
 | `GET` | `/solicitudes/mias` | Credencial de sesión, Estándar o Administrador | Listar mis solicitudes (RF-GP-02) |
 | `POST` | `/solicitudes/aprobar` | Credencial de sesión, rol Administrador | Aprobar solicitud, registra quién/cuándo y aplica permiso automáticamente (RF-GP-03, 05, 07) |
 | `POST` | `/solicitudes/rechazar` | Credencial de sesión, rol Administrador | Rechazar con motivo (RF-GP-04, 07) |
+| `POST` | `/prestamos/solicitar` | Credencial de sesión, Estándar o Administrador | Pedir un ejemplar en préstamo; nace en `Solicitado` (RF-NEG-02) |
+| `POST` | `/prestamos/solicitar-especial` | Credencial de sesión + permiso `prestamos.especial` | Préstamo especial con cupo extendido (RF-NEG-02, RF-NEG-09) |
+| `POST` | `/prestamos/aprobar` | Credencial de sesión, rol Administrador | Entregar el ejemplar; pasa a `Activo` con fecha límite (RF-NEG-02) |
+| `POST` | `/prestamos/rechazar` | Credencial de sesión, rol Administrador | Rechazar la solicitud con motivo (RF-NEG-02) |
+| `POST` | `/prestamos/devolver` | Credencial de sesión, Estándar o Administrador | Registrar la devolución; el ejemplar vuelve a estar disponible (RF-NEG-02) |
+| `POST` | `/prestamos/declarar-perdido` | Credencial de sesión, rol Administrador | Declarar la pérdida y calcular la multa con la tasa del día ([API externa](#api-externa), §6.19a) |
+| `POST` | `/documentos` | Credencial de sesión | Subir un archivo multipart; registra nombre, tipo, tamaño, fecha y quién (RF-DOC-01) |
+| `GET` | `/documentos` | Credencial de sesión | Listar los propios (todos los vivos si es Administrador) (RF-DOC-02) |
+| `GET` | `/documentos/descargar?id=…` | Credencial de sesión | Descargar; sólo el dueño o un Administrador (RF-DOC-03) |
+| `POST` | `/documentos/eliminar` | Credencial de sesión | Eliminación lógica del propio documento (RF-DOC-04) |
+| `GET` | `/correo/cola` | Credencial de sesión, rol Administrador | Leer los últimos correos encolados con su cuerpo (soporte de revisión en contenedor) |
 
 Las tres acciones de registro, `POST /sesion/iniciar` y las tres de recuperación son públicas
 a propósito: todavía no hay identidad que exigir. Es el mismo tratamiento que recibe `/salud`
@@ -1478,31 +1636,244 @@ en el guard de arranque (`ValidarOperacionesDeclaradasConvention` exceptúa las 
 `[AllowAnonymous]`), y no es una excepción a RF-CA-05 sino su caso honesto. Todas las demás
 acciones del sistema siguen declarando su operación **y son evaluadas en cada petición** (§6.10).
 
-**No hay endpoint para crear al primer Administrador.** Un endpoint que promoviera a
-Administrador sería la vía más corta para que cualquiera se autoasignara el rol, así que el
-primer Administrador se nombra una vez sobre la base (§6.20) y a partir de ahí se usa `POST
-/usuarios/cambiar-rol`.
+**El primer Administrador.** Un endpoint que promoviera a Administrador sería la vía más
+corta para que cualquiera se autoasignara el rol, así que no existe. En la composición, el
+primer Administrador se **siembra al arrancar** (sólo con la base vacía) desde las variables
+`Siembra__Admin*` del `.env`, junto con un socio de demostración: ver
+[`SiembraInicial.cs`](src/Biblioteca.Api/SiembraInicial.cs) y la sección
+[«Contenedor»](#contenedor). En local, sin siembra, se nombra una vez sobre la base (§6.20) y
+a partir de ahí se usa `POST /usuarios/cambiar-rol`.
+
+---
+
+## Contenedor
+
+Todo el proyecto —API y base de datos— levanta con **un solo comando**, sin SQL Server local
+ni pasos manuales. Las migraciones se aplican al arrancar y, si la base está vacía, se siembran
+los datos de demostración.
+
+```powershell
+# 1. Copia la plantilla de configuración (una vez, tras clonar):
+copy .env.example .env
+
+# 2. Levanta todo:
+docker compose up --build
+```
+
+- La API queda en **http://localhost:8080** (`GET /salud` responde `{"estado":"ok",...}`).
+- **Sólo la API publica puerto.** La base de datos no se expone: la API le habla por el
+  nombre de servicio `db`, dentro de la red de la composición, nunca por `localhost`.
+- La API no arranca hasta que la base acepta conexiones (healthcheck de `db`), y el proceso
+  corre **sin privilegios de root**.
+
+Con la plantilla sin tocar, los comandos de arriba funcionan tal cual: los valores de ejemplo
+de `.env.example` hacen que la composición arranque completa.
+
+### Credenciales sembradas (sólo la primera vez, con la base vacía)
+
+| Cuenta | Correo | Contraseña | Qué es |
+|---|---|---|---|
+| Administrador | `admin@biblioteca.local` | `Admin2026` | El primer **Administrador**, ya activo y también socio de la biblioteca |
+| Socio de demostración | `demo@biblioteca.local` | `Demo2026` | **Estándar**, activo y también socio de la biblioteca |
+
+Ambas llegan por las variables `Siembra__*` del `.env` (RD-10): nunca están en el código. Con
+la plantilla sin tocar son éstas; si cambias `Siembra__*` antes del primer arranque, se siembran
+las tuyas. Arrancar dos veces no duplica nada, y una base con datos ya existentes no se toca.
+
+También se siembra un catálogo mínimo para operar el negocio:
+
+| Dato | Valor |
+|---|---|
+| Recurso | *Clean Code*, Robert C. Martin — costo de reposición **45 USD** (alimenta la multa del préstamo perdido) |
+| Ejemplar `DEMO-1` | `22222222-2222-2222-2222-222222222222` |
+| Ejemplar `DEMO-2` | `33333333-3333-3333-3333-333333333333` |
+
+Hay **dos** ejemplares a propósito: el flujo de préstamos del revisor deja el ejemplar ocupado
+(la multa rechazada de `declarar-perdido` no cambia el estado del préstamo), así que el segundo
+permite repetir el flujo sin reiniciar la base.
+
+### Detener
+
+```powershell
+docker compose down          # detiene y destruye los contenedores; base y documentos SOBREVIVEN
+docker compose down -v       # además destruye los volúmenes: base y documentos se PIERDEN
+```
+
+### Persistencia (RF-DOC-05, RD-09)
+
+Los archivos subidos viven en el volumen con nombre `documentos` y la base en `datos-sql`,
+fuera de los contenedores. Después de `docker compose down` **sin** `-v` y un `up`
+posterior, un documento subido antes sigue descargándose y los usuarios siguen iniciando
+sesión. `down -v` es el reinicio completo: al volver a levantar, la siembra corre otra vez.
+
+### El correo, en el contenedor
+
+No hay SMTP en la composición: el correo se **encola** (RF-NOT-08) y el Administrador lo lee
+en `GET /correo/cola`. Ahí viajan el **enlace de activación** y el **código de recuperación**,
+en el cuerpo del mensaje. Sin esa consulta no habría forma de completar el registro dentro del
+contenedor, porque la base no publica puertos.
+
+### Flujo del revisor, con curl
+
+Arranca la composición y ejecuta en orden. Guarda los tokens de cada `sesion/iniciar`.
+Los pasos son los seis frentes de la revisión acumulada, más documentos y la API externa.
+
+```powershell
+$base = "http://localhost:8080"
+
+# --- 1. Activacion por correo ---------------------------------------------------
+curl.exe -s -X POST $base/usuarios/registro -H "Content-Type: application/json" -d '{\"nombre\":\"Revisor\",\"correo\":\"revisor@ejemplo.org\",\"contrasena\":\"Revisor2026\"}'
+# -> 202 {"mensaje":"Cuenta registrada. Revisa tu correo para activarla."}
+
+# Inicia sesion como Administrador sembrado y mira la cola: el enlace esta en el cuerpo.
+curl.exe -s -X POST $base/sesion/iniciar -H "Content-Type: application/json" -d '{\"correo\":\"admin@biblioteca.local\",\"contrasena\":\"Admin2026\"}'
+$admin = "<token de arriba>"
+curl.exe -s "$base/correo/cola" -H "Authorization: Bearer $admin"
+# -> abre el enlace http://localhost:8080/usuarios/activar?token=... del correo mas reciente
+
+# --- 2. Inicio y cierre de sesion ----------------------------------------------
+curl.exe -s -X POST $base/sesion/iniciar -H "Content-Type: application/json" -d '{\"correo\":\"revisor@ejemplo.org\",\"contrasena\":\"Revisor2026\"}'
+$revisor = "<token>"
+curl.exe -s $base/sesion/yo -H "Authorization: Bearer $revisor"              # -> 200, datos y rol
+curl.exe -s -X POST $base/sesion/cerrar -H "Authorization: Bearer $revisor" # -> 204
+curl.exe -s $base/sesion/yo -H "Authorization: Bearer $revisor"              # -> 401: ya no sirve
+
+# --- 3. Un Estandar NO entra en una operacion de Administrador -----------------
+curl.exe -s $base/usuarios -H "Authorization: Bearer $revisor"               # -> 403 (RD-06)
+curl.exe -s $base/usuarios -H "Authorization: Bearer $admin"                 # -> 200, el listado
+
+# --- 4. Recuperacion de contrasena ----------------------------------------------
+curl.exe -s -X POST $base/contrasenas/recuperacion -H "Content-Type: application/json" -d '{\"correo\":\"revisor@ejemplo.org\"}'
+# el codigo llega en el ultimo correo de la cola (plantilla "recuperacion"); copialo del cuerpo
+$cola = curl.exe -s "$base/correo/cola" -H "Authorization: Bearer $admin" | ConvertFrom-Json
+$codigo = [regex]::Match(($cola | Where-Object plantilla -eq "recuperacion" | Select-Object -First 1).cuerpo, "codigo=([A-Za-z0-9_-]+)").Groups[1].Value
+curl.exe -s "$base/contrasenas/recuperacion?codigo=$codigo"                 # -> 200, lo comprueba sin gastarlo
+curl.exe -s -X POST $base/contrasenas/restablecer -H "Content-Type: application/json" -d ('{\"codigo\":\"' + $codigo + '\",\"contrasenaNueva\":\"NuevaClave2026\"}')
+# -> 200; inicia sesion con la contrasena nueva
+
+# --- 5. Gestion de permisos completa --------------------------------------------
+curl.exe -s -X POST $base/solicitudes -H "Authorization: Bearer $revisor" -H "Content-Type: application/json" -d '{\"operacion\":\"usuarios.listar\"}'
+# -> 202, la solicitud nace Pendiente; apunta su id
+curl.exe -s $base/solicitudes/pendientes -H "Authorization: Bearer $admin"   # -> 200, la ve
+curl.exe -s -X POST $base/solicitudes/aprobar -H "Authorization: Bearer $admin" -H "Content-Type: application/json" -d '{\"solicitudId\":\"<id>\"}'
+# -> 200, Aplicada; con la MISMA sesion del revisor:
+curl.exe -s $base/usuarios -H "Authorization: Bearer $revisor"              # -> 200 (antes 403)
+
+# --- 6. Negocio: operacion valida y transicion prohibida ------------------------
+curl.exe -s -X POST $base/sesion/iniciar -H "Content-Type: application/json" -d '{\"correo\":\"demo@biblioteca.local\",\"contrasena\":\"Demo2026\"}'
+$demo = "<token>"
+curl.exe -s -X POST $base/prestamos/solicitar -H "Authorization: Bearer $demo" -H "Content-Type: application/json" -d '{\"ejemplarId\":\"22222222-2222-2222-2222-222222222222\"}'
+# -> 201, nace Solicitado; apunta su id
+curl.exe -s -X POST $base/prestamos/aprobar -H "Authorization: Bearer $admin" -H "Content-Type: application/json" -d '{\"id\":\"<id>\"}'   # -> 200, Activo
+curl.exe -s -X POST $base/prestamos/devolver -H "Authorization: Bearer $demo" -H "Content-Type: application/json" -d '{\"id\":\"<id>\"}'   # -> 200, Devuelto
+curl.exe -s -X POST $base/prestamos/devolver -H "Authorization: Bearer $demo" -H "Content-Type: application/json" -d '{\"id\":\"<id>\"}'
+# -> 422 prestamo.transicionProhibida: Devuelto es terminal, el estado NO cambia
+
+# --- 7. La multa del prestamo perdido, con la API externa -----------------------
+curl.exe -s -X POST $base/prestamos/solicitar -H "Authorization: Bearer $demo" -H "Content-Type: application/json" -d '{\"ejemplarId\":\"33333333-3333-3333-3333-333333333333\"}'
+curl.exe -s -X POST $base/prestamos/aprobar -H "Authorization: Bearer $admin" -H "Content-Type: application/json" -d '{\"id\":\"<id>\"}'
+curl.exe -s -X POST $base/prestamos/declarar-perdido -H "Authorization: Bearer $admin" -H "Content-Type: application/json" -d '{\"id\":\"<id>\",\"motivo\":\"Lo perdi\"}'
+# sin clave valida en .env -> 422 controlado (ver «API externa»); con clave real -> 200 con la multa
+
+# --- 8. Documentos ---------------------------------------------------------------
+"hola mundo" | Out-File informe.txt
+curl.exe -s -X POST $base/documentos -H "Authorization: Bearer $revisor" -F "archivo=@informe.txt"     # -> 201
+curl.exe -s $base/documentos -H "Authorization: Bearer $revisor"                  # -> 200, el suyo
+curl.exe -s "$base/documentos/descargar?id=<id>" -H "Authorization: Bearer $revisor" # -> 200, contenido
+curl.exe -s "$base/documentos/descargar?id=<id>" -H "Authorization: Bearer $demo"   # -> 403, es ajeno
+curl.exe -s -X POST $base/documentos/eliminar -H "Authorization: Bearer $revisor" -H "Content-Type: application/json" -d '{\"id\":\"<id>\"}'
+# -> 200; ahora descargar ese id -> 404, igual que si nunca hubiera existido
+```
+
+> Si repites el flujo completo, el ejemplar `DEMO-1` queda ocupado por el préstamo de la
+> prueba de transición prohibida: usa `DEMO-2`, o reinicia la base con
+> `docker compose down -v` y vuelve a levantar.
+
+---
+
+## API externa
+
+El proyecto consume una API externa real con clave: **ExchangeRate-API** (endpoint v6,
+`https://v6.exchangerate-api.com/v6/<clave>/latest/USD`), que entrega la tasa de cambio del
+día.
+
+**Dónde se usa el dato:** al declarar perdido un préstamo (`POST /prestamos/declarar-perdido`),
+la multa se calcula como el costo de reposición del ejemplar en USD (45 USD en el recurso
+demo) convertido a pesos dominicanos con la tasa USD→DOP del día. El cálculo vive en el
+dominio (`ServicioDePrestamos.DeclararPerdidoAsync`) tras el puerto `IProveedorDeTasaDeCambio`;
+la implementación HTTP (`ClienteDeTasaDeCambio`) vive en el host (RD-02) y la multa queda
+congelada en el préstamo (§6.19a).
+
+**La clave nunca está en el código, ni en la imagen, ni en el historial:**
+
+- Llega por la variable de entorno `ApiTasaDeCambio__Clave`, que la composición lee del `.env`
+  (copia de `.env.example`, que trae un valor de ejemplo que no sirve a propósito).
+- `.gitignore` excluye `.env` y `.dockerignore` lo deja fuera de la imagen.
+- La clave viaja en la ruta de la petición a esta API, por eso el cliente **nunca registra la
+  URL** de la petición: una traza con la URL llevaría la clave.
+
+**Sin clave o con la API caída, el rechazo es controlado y el resto funciona normal.**
+Con la plantilla sin tocar (clave de ejemplo), `declarar-perdido` responde:
+
+```json
+{
+  "title": "La multa no pudo calcularse: el servicio de tasas de cambio no está disponible. Inténtelo más tarde.",
+  "status": 422,
+  "codigo": "prestamo.tasaNoDisponible"
+}
+```
+
+El préstamo **no cambia de estado** y `GET /salud`, documentos, préstamos y todo lo demás
+siguen respondiendo. Es la respuesta real que produce el proyecto sin clave.
+
+**Con una clave real** (regístrala gratis en <https://www.exchangerate-api.com>, pégala en
+`ApiTasaDeCambio__Clave` del `.env` y reinicia la composición), la misma operación responde
+`200` con la multa calculada y congelada en el préstamo:
+
+```json
+{
+  "id": "…",
+  "estado": "Perdido",
+  "multaUsd": 45.00,
+  "tasaUsada": 63.51,
+  "multaDop": 2857.95,
+  "multaCalculadaEn": "2026-11-11T01:00:00+00:00"
+}
+```
+
+(Los valores de `tasaUsada` y `multaDop` dependen de la tasa del día.)
+
+---
 
 ## Pruebas
 
+Las suites de las piezas corren desde un clon limpio **sin base de datos** (RD-12), una por
+invocación:
+
 ```powershell
-dotnet test tests/Biblioteca.Biblioteca.Tests tests/Biblioteca.Permisos.Tests
+dotnet test tests/Biblioteca.Nucleo.Tests
+dotnet test tests/Biblioteca.Identidad.Tests
+dotnet test tests/Biblioteca.Permisos.Tests
+dotnet test tests/Biblioteca.Documentos.Tests
+dotnet test tests/Biblioteca.Biblioteca.Tests
 ```
 
-Las suites anteriores corren desde un clon limpio sin base de datos (RD-12). Para ejecutar el resto de pruebas de integración con SQL Server:
+`Biblioteca.Api.Tests` levanta la aplicación de verdad y necesita SQL Server accesible y la
+cadena de conexión en el entorno (`$env:ConnectionStrings__Biblioteca`, §2):
 
 ```powershell
-dotnet test Biblioteca.sln
+dotnet test tests/Biblioteca.Api.Tests
 ```
 
 | Serie | Pruebas | Qué cubren |
 |---|---:|---|
 | `Biblioteca.Nucleo.Tests` | 10 | Tipos de error, contrato de auditoría |
-| `Biblioteca.Identidad.Tests` | 44 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
-| `Biblioteca.Biblioteca.Tests` | 48 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, integración real con Gestión de permisos (RD-12) |
+| `Biblioteca.Identidad.Tests` | 45 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
 | `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
+| `Biblioteca.Documentos.Tests` | 18 | Manejador de documentos (RF-DOC-01..04): subir, listar sin ajenos, descargar dueño/Administrador, eliminación lógica, límite de tamaño (RD-07, RD-12) |
+| `Biblioteca.Biblioteca.Tests` | 53 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, ejemplar ya prestado se rechaza controlado, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **232** | |
+| **Total** | **256** | |
 
 ## Defectos
 
