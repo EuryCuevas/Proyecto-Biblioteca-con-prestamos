@@ -240,7 +240,6 @@ public static class SiembraInicial
                 {
                     db.Prestamos.AddRange(
                         PrestamoHistorico(demoId, EjemplarDemoId, hace40, hace40.AddDays(2)),
-                        PrestamoHistorico(demoId, EjemplarDemo2Id, hace5, hace5.AddDays(-1)),
                         PrestamoHistorico(demoId, EjemplarNorte1Id, hace5, hace5.AddDays(3)),
                         PrestamoHistorico(demoId, EjemplarNorte2Id, hace40, hace40.AddDays(-3)));
                 }
