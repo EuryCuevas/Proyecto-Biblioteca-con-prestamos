@@ -57,9 +57,13 @@ public sealed class EncolaCorreo(
 /// aplicación. Es un requisito explícito: "apagar el acceso al servidor SMTP y
 /// registrar un usuario" debe dejar la operación de registro intacta.
 /// </summary>
-public sealed class SmtpEntregador(IOptions<OpcionesCorreo> opciones)
+public sealed class SmtpEntregador(IOptions<OpcionesCorreo> opciones, TimeProvider reloj)
 {
     private readonly OpcionesCorreo _opciones = opciones.Value;
+
+    // Un valor de configuración menor que uno se normaliza aquí también: el
+    // enviador es un proceso aparte y no depende de que el host haya validado.
+    private readonly int _maximoIntentos = Math.Max(1, opciones.Value.MaximoIntentos);
 
     /// <summary>
     /// Reclama el correo con un UPDATE condicional y lo entrega.
@@ -123,7 +127,7 @@ public sealed class SmtpEntregador(IOptions<OpcionesCorreo> opciones)
                 .Where(c => c.Id == id)
                 .ExecuteUpdateAsync(cambios => cambios
                     .SetProperty(c => c.Estado, EstadoCorreo.Enviado)
-                    .SetProperty(c => c.FechaEnvio, DateTimeOffset.UtcNow)
+                    .SetProperty(c => c.FechaEnvio, reloj.GetUtcNow())
                     .SetProperty(c => c.Intentos, c => c.Intentos + 1),
                     cancelacion);
 
@@ -131,13 +135,15 @@ public sealed class SmtpEntregador(IOptions<OpcionesCorreo> opciones)
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Se registra el fallo y la fila vuelve a Pendiente para que otro intento
-            // pueda recogerla. La política de reintentos y el estado Fallido llegan
-            // con la pieza 4 en la semana 11 (RF-NOT-10).
+            // RF-NOT-10: el fallo queda registrado. Mientras queden intentos la fila
+            // vuelve a Pendiente; al agotarlos pasa a Fallido y el enviador ya no
+            // la reclama (PoliticaDeReintentos.PuedeEntregarse).
             await db.CorreosEnCola
                 .Where(c => c.Id == id)
                 .ExecuteUpdateAsync(cambios => cambios
-                    .SetProperty(c => c.Estado, EstadoCorreo.Pendiente)
+                    .SetProperty(c => c.Estado, c => c.Intentos + 1 >= _maximoIntentos
+                        ? EstadoCorreo.Fallido
+                        : EstadoCorreo.Pendiente)
                     .SetProperty(c => c.Intentos, c => c.Intentos + 1)
                     .SetProperty(c => c.UltimoError, ex.Message.Length > 400 ? ex.Message[..400] : ex.Message),
                     cancelacion);

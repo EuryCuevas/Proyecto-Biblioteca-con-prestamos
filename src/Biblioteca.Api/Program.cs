@@ -43,6 +43,9 @@ builder.Services
         opciones => Uri.TryCreate(opciones.UrlBasePublica, UriKind.Absolute, out _),
         "Falta una base publica valida para los enlaces del correo. Defina la variable de " +
         "entorno Correo__UrlBasePublica, por ejemplo https://biblioteca.ejemplo.test (RD-10).")
+    .Validate(
+        opciones => opciones.MaximoIntentos > 0,
+        "Correo:MaximoIntentos debe ser mayor que cero (RF-NOT-10).")
     .ValidateOnStart();
 
 // =============================================================================================

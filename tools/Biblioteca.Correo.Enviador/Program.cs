@@ -35,8 +35,13 @@ internal static class Program
                 "Falta la cadena de conexión 'Biblioteca'. Defina la variable de entorno " +
                 "ConnectionStrings__Biblioteca (RD-10).");
 
-        builder.Services.Configure<OpcionesCorreo>(
-            builder.Configuration.GetSection(OpcionesCorreo.Seccion));
+        builder.Services
+            .AddOptions<OpcionesCorreo>()
+            .Bind(builder.Configuration.GetSection(OpcionesCorreo.Seccion))
+            .Validate(
+                opciones => opciones.MaximoIntentos > 0,
+                "Correo:MaximoIntentos debe ser mayor que cero (RF-NOT-10).")
+            .ValidateOnStart();
 
         builder.Services.AddDbContextFactory<CorreoDbContext>(o => o.UseSqlServer(conexion));
         builder.Services.AddSingleton(TimeProvider.System);

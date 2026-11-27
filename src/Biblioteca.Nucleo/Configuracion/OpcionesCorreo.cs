@@ -46,6 +46,13 @@ public sealed class OpcionesCorreo
     public int IntentosMaximos { get; init; } = 5;
 
     /// <summary>
+    /// Número máximo de intentos de entrega de un correo encolado. Al agotarlos la
+    /// fila queda en <c>Fallido</c> y el procesador no la vuelve a reclamar
+    /// (RF-NOT-10). Se lee de <c>Correo__MaximoIntentos</c>.
+    /// </summary>
+    public int MaximoIntentos { get; init; } = 3;
+
+    /// <summary>
     /// Horas de validez de una credencial de sesión. Ningún requisito las fija;
     /// se declara aquí para que la decisión quede explícita y sea ajustable.
     /// </summary>
