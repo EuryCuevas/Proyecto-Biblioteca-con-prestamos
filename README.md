@@ -13,6 +13,8 @@ Prácticas entregadas sobre este repositorio:
 3. **Práctica 3** — Módulo de negocio completo: préstamos, devoluciones y máquina de estados.
 4. **Práctica 4** — Manejador de documentos (pieza 3 del Core), contenedor con
    `docker compose`, volumen persistente y API externa de tasas de cambio.
+5. **Práctica 5** — Notificaciones (doble canal interno y correo), cola de correos con
+   reintentos limitados y reportes con agregación.
 
 > Para revisar el proyecto rápido: levanta la composición con un comando y sigue la
 > sección [«Contenedor»](#contenedor). El resto de este documento es el arranque y la
@@ -32,6 +34,8 @@ Prácticas entregadas sobre este repositorio:
 8. [Qué NO incluye esta práctica](#8-qué-no-incluye-esta-práctica)
 
 - [Contenedor](#contenedor)
+- [Notificaciones](#notificaciones)
+- [Reportes](#reportes)
 - [API externa](#api-externa)
 - [Pruebas](#pruebas)
 
@@ -112,7 +116,7 @@ END
 ### Paso 3 — Crear las tablas
 
 **Las migraciones se aplican solas al arrancar la API.** No hace falta ejecutar nada a
-mano: `Program.cs` aplica las migraciones de las tres piezas en cada arranque.
+mano: `Program.cs` aplica las migraciones de las seis piezas en cada arranque.
 
 Si prefieres aplicarlas desde la consola, o si la API no está corriendo:
 
@@ -120,6 +124,9 @@ Si prefieres aplicarlas desde la consola, o si la API no está corriendo:
 dotnet ef database update --project src/Biblioteca.Api --context IdentidadDbContext
 dotnet ef database update --project src/Biblioteca.Api --context CorreoDbContext
 dotnet ef database update --project src/Biblioteca.Api --context BibliotecaDbContext
+dotnet ef database update --project src/Biblioteca.Api --context PermisosDbContext
+dotnet ef database update --project src/Biblioteca.Api --context DocumentosDbContext
+dotnet ef database update --project src/Biblioteca.Api --context NotificacionesDbContext
 ```
 
 ### Paso 4 — Arrancar
@@ -161,6 +168,7 @@ Los nombres y su propósito están también en [`.env.example`](.env.example).
 | `Correo__Usuario` | No | Usuario de autenticación en el servidor SMTP. |
 | `Correo__Contrasena` | No | Contraseña o **contraseña de aplicación** del correo. Nunca se versiona. |
 | `Correo__UsarSsl` | No | `true` para STARTTLS. Por defecto `true`. |
+| `Correo__MaximoIntentos` | No | Reintentos de entrega del procesador. Por defecto **3**: al agotarlos la fila queda `Fallido` con `ultimoError` y no se reintenta (RF-NOT-10). |
 | `Correo__Remitente` | No | Dirección desde la que se envía. Sin ella el emisor avisa que falta y termina con código 1. |
 | `Correo__UrlBasePublica` | **Sí** | Base **absoluta** de los enlaces que van en el correo (activación y recuperación), p. ej. `https://biblioteca.ejemplo.test`. Sin ella la API no arranca. En `Development` `appsettings.Development.json` trae `http://localhost:5113`. |
 | `Siembra__AdminCorreo` | No | Correo del **primer Administrador** que siembra el arranque si la base está vacía. Sin ella no se siembra y el primer Administrador se nombra sobre la base (§6.20). |
@@ -239,6 +247,8 @@ src/
   Biblioteca.Correo/          Cola de correo y entrega SMTP
   Biblioteca.Permisos/        PIEZA 2 del Core. Solicitudes de permiso y permisos otorgados
   Biblioteca.Documentos/      PIEZA 3 del Core. Manejador de documentos (RF-DOC-*)
+  Biblioteca.Notificaciones/  Motor de bandeja y preferencia de correo (RF-NOT-01..07)
+  Biblioteca.Reportes/        Agregaciones por estado y por editorial (RF-REP-01..05)
   Biblioteca.Biblioteca/      MÓDULO DE NEGOCIO. Catálogo, socios, préstamos y sus relaciones
   Biblioteca.Api/             Host HTTP. Configuración, DI, migraciones, cliente de la API externa, siembra
 
@@ -251,6 +261,9 @@ tests/
   Biblioteca.Permisos.Tests/    Máquina de estados de solicitudes (RF-GP-*)
   Biblioteca.Documentos.Tests/  Manejador de documentos sin levantar la aplicación (RD-12)
   Biblioteca.Biblioteca.Tests/  Máquina de estados del negocio, relaciones y multa del préstamo perdido
+  Biblioteca.Notificaciones.Tests/  Bandeja, doble canal y preferencia de correo (sin base)
+  Biblioteca.Correo.Tests/      Cola, reclamación condicional, reintentos y estado fallido (sin base)
+  Biblioteca.Reportes.Tests/    Agregaciones, ámbito del Estándar y períodos (sin base)
   Biblioteca.Api.Tests/         Arranque real contra SQL Server y flujos de extremo a extremo
 
 docs/
@@ -269,7 +282,7 @@ Select-String -Path "src\Biblioteca.Nucleo\**\*.cs","src\Biblioteca.Identidad\**
 
 Sin resultados.
 
-**Ninguna pieza referencia a otra pieza.** Se comprueba en los dos sentidos:
+**Ninguna pieza del Core referencia a otra pieza del Core.** Se comprueba en los dos sentidos:
 
 ```powershell
 Select-String -Path "src\Biblioteca.Identidad\**\*.cs" -Pattern "Biblioteca\.Correo"
@@ -277,7 +290,9 @@ Select-String -Path "src\Biblioteca.Correo\**\*.cs" -Pattern "Biblioteca\.Identi
 Select-String -Path "src\Biblioteca.Correo\**\*.cs","src\Biblioteca.Identidad\**\*.cs" -Pattern "Biblioteca\.Biblioteca"
 ```
 
-Sin resultados en ninguno de los tres.
+Sin resultados en ninguno de los tres. `Biblioteca.Reportes` es la excepción deliberada
+fuera del Core: es una pieza de **sólo lectura** que compone los contextos de Permisos y
+Biblioteca para ejecutar `GROUP BY`; no añade tablas ni reglas de negocio.
 
 Para que `Identidad` pueda encolar un correo sin referenciar la pieza que lo entrega, el
 **puerto vive en el Core**: `Biblioteca.Nucleo/Notificacion/IEncolaCorreo.cs`. La pieza
@@ -296,7 +311,8 @@ que el puerto de auditoría `IPublicaAuditoria`. Referenciar `Biblioteca.Correo`
 | Ejecutar sólo las de Identidad | `dotnet test tests/Biblioteca.Identidad.Tests` |
 | Ejecutar sólo las de la máquina de estados | `dotnet test tests/Biblioteca.Biblioteca.Tests` |
 | Arrancar la API | `dotnet run --project src/Biblioteca.Api` |
-| Enviar los correos pendientes | `dotnet run --project tools/Biblioteca.Correo.Enviador` |
+| Enviar los correos pendientes (local) | `dotnet run --project tools/Biblioteca.Correo.Enviador` |
+| Enviar los correos pendientes (contenedor) | `docker compose --profile correo run --rm enviador` |
 | Crear una migración nueva | Ver más abajo |
 | Ver el esquema en SSMS | Abrir `localhost` → base `Biblioteca` |
 
@@ -313,9 +329,11 @@ dotnet ef migrations add NombreDeLaMigracion `
   --output-dir Migraciones/Identidad
 ```
 
-Los tres contextos disponibles son `IdentidadDbContext`, `CorreoDbContext` y
-`BibliotecaDbContext`, con sus carpetas `Migraciones/Identidad`, `Migraciones/Correo` y
-`Migraciones/Biblioteca`.
+Los seis contextos disponibles son `IdentidadDbContext`, `CorreoDbContext`,
+`BibliotecaDbContext`, `PermisosDbContext`, `DocumentosDbContext` y
+`NotificacionesDbContext`, con sus carpetas `Migraciones/<Pieza>` correspondientes.
+`Biblioteca.Reportes` no añade tablas: sus consultas leen los contextos de Permisos y
+Biblioteca.
 
 ---
 
@@ -335,7 +353,7 @@ Devuelve el estado del servicio. Prueba de paso 5.
 
 ### 6.2 La base de datos se crea y se puebla
 
-Abrir **SSMS** → base `Biblioteca`. Deben existir estas diez tablas:
+Abrir **SSMS** → base `Biblioteca`. Deben existir estas catorce tablas:
 
 | Tabla | Pertenece a | Qué contiene |
 |---|---|---|
@@ -350,6 +368,9 @@ Abrir **SSMS** → base `Biblioteca`. Deben existir estas diez tablas:
 | `Ejemplar` | Módulo de negocio | Copia física: código, recurso al que pertenece, ingreso, retirado |
 | `Socio` | Módulo de negocio | Número de socio, usuario del Core, alta, activo, cupos |
 | `Prestamo` | Módulo de negocio | Socio, ejemplar, estado, fechas |
+| `Documento` | Core · Documentos (pieza 3) | Archivo lógico, dueño, borrado |
+| `Notificacion` | Notificaciones (pieza 5) | Usuario, tipo, referencia, cuerpo, leída |
+| `PreferenciaDeNotificacion` | Notificaciones (pieza 5) | Canal de correo activo por usuario |
 | `__EFMigrationsHistory` | EF Core | Migraciones aplicadas |
 
 Comprobación en SSMS:
@@ -1493,6 +1514,32 @@ descargándose y los usuarios siguen iniciando sesión (la base vive en su propi
 Todo lo anterior, sin levantar la aplicación: `tests/Biblioteca.Documentos.Tests` (18 pruebas,
 RD-12), contra el servicio real con almacén en carpeta temporal.
 
+### 6.23 Notificaciones (RF-NOT-01..07) y cola de correos (RF-NOT-08..13)
+
+La secuencia reproducible desde una base recién sembrada está en
+[«Notificaciones»](#notificaciones). Resume los siete tipos de evento, la bandeja propia,
+la preferencia de correo y el procesador con perfil `correo`, sin tocar `.env`.
+
+```powershell
+dotnet test tests/Biblioteca.Notificaciones.Tests
+dotnet test tests/Biblioteca.Correo.Tests
+```
+
+5 + 9 pruebas, sin base ni SMTP (RD-12). El tope de reintentos es
+`Correo__MaximoIntentos = 3` (§3).
+
+### 6.24 Reportes con agregación (RF-REP-01..05)
+
+La secuencia reproducible está en [«Reportes»](#reportes): filas por estado, puntualidad
+por editorial, ámbito del Estándar y dos períodos sobre los mismos datos.
+
+```powershell
+dotnet test tests/Biblioteca.Reportes.Tests
+```
+
+6 pruebas con contextos InMemory (RD-12). Las respuestas son filas ya agregadas, sin
+identificadores de solicitud, préstamo ni socio (RF-REP-01, RF-REP-03, RF-REP-04).
+
 ---
 
 ## 7. Dónde está cada cosa
@@ -1548,10 +1595,19 @@ RD-12), contra el servicio real con almacén en carpeta temporal.
 | RF-CA-14 — la política se cumple en los tres caminos | `PoliticaDeContrasenas.Validar`, llamado antes de tocar la base en cada uno |
 | RF-CA-09/10/11/12/22 — las cinco acciones | `src/Biblioteca.Api/Controllers/ContrasenasController.cs` |
 | RF-CA-09/10/11/12/13/22 — comprobación automática | `tests/Biblioteca.Api.Tests/RecuperacionDeContrasenaTests.cs` (31 pruebas) |
+| **RF-NOT-01..05** — eventos y bandeja propia | `src/Biblioteca.Notificaciones/ServicioDeNotificaciones.cs` + `NotificacionesController.cs` |
+| **RF-NOT-06** — doble canal interno + correo | `PublicadorDeNotificaciones` + `IEncolaCorreo` |
+| **RF-NOT-07** — preferencia de correo | `PreferenciaDeNotificacion` + `POST /notificaciones/correo/desactivar` / `activar` |
 | **RF-NOT-08** — encolar, no enviar | `EncolaCorreo` + puerto `IEncolaCorreo` (que vive en el Core, §4) |
-| **RF-NOT-09** — envío en proceso aparte | `tools/Biblioteca.Correo.Enviador` |
+| **RF-NOT-09** — envío en proceso aparte | `tools/Biblioteca.Correo.Enviador` + servicio `enviador` del perfil `correo` |
+| **RF-NOT-10** — reintentos limitados | `PoliticaDeReintentos` + `Correo__MaximoIntentos = 3` (§3) |
+| **RF-NOT-11** — estado y último error visibles | `GET /correo/cola` + `ConsultaDeCorreo` |
 | **RF-NOT-12** — sin envíos duplicados | `SmtpEntregador.EntregarAsync` (reclamo condicional) |
 | RF-NOT-13 — credenciales SMTP del entorno | `OpcionesCorreo` + `appsettings.json` (sólo nombres) |
+| **RF-REP-01** — solicitudes por estado | `src/Biblioteca.Reportes/ServicioDeReportes.cs` + `GET /reportes/solicitudes-por-estado` |
+| **RF-REP-02/03** — puntualidad por editorial, sin entidades | `PuntualidadPorEditorialAsync` + `GET /reportes/puntualidad-por-editorial` |
+| **RF-REP-04** — el Estándar ve sólo lo suyo | `ServicioDeReportes` (filtro por `usuarioId`, no en el controlador) |
+| **RF-REP-05** — dos períodos, mismos datos | Filtro `ResueltoEn` / `CreadaEn` + siembra de hace 40 y 5 días |
 | **RF-NEG-03/04/05** — máquina de estados | `docs/maquina-de-estados.md` + `src/Biblioteca.Biblioteca/Prestamos/` |
 | RF-NEG-01 — las relaciones existen en el modelo de datos, no sólo en el diagrama | `BibliotecaDbContext.cs` + `tests/Biblioteca.Biblioteca.Tests/RelacionesDelModeloTests.cs` |
 | **RF-DOC-01..04** — subir, listar, descargar, eliminación lógica | `src/Biblioteca.Documentos/ServicioDeDocumentos.cs` + `DocumentosController.cs` (§6.22) |
@@ -1575,6 +1631,7 @@ RD-12), contra el servicio real con almacén en carpeta temporal.
 |---|---|
 | [`docs/diseno-de-componentes.md`](docs/diseno-de-componentes.md) | Mapa de componentes, reglas de dependencia, decisiones justificadas, qué NO incluye cada uno |
 | [`docs/maquina-de-estados.md`](docs/maquina-de-estados.md) | Estados, transiciones permitidas y prohibidas, diagrama |
+| [`docs/criterios-notificaciones-reportes.md`](docs/criterios-notificaciones-reportes.md) | Criterios de aceptación de la Práctica 5, escritos antes del código |
 | [`.env.example`](.env.example) | Todas las variables de entorno con valores de ejemplo que arrancan la composición. **Sin secretos reales**: la clave de la API externa va aparte. |
 | [`Dockerfile`](Dockerfile) / [`docker-compose.yml`](docker-compose.yml) | Imagen multi-etapa y composición de un comando (ver «Contenedor») |
 
@@ -1589,8 +1646,6 @@ Para que quede claro que es alcance, y no omisión:
 | Auditoría persistente (RF-AUD-*) | Semana 14, pieza 6 |
 | Registros de auditoría de RF-CA-08, RF-CA-13 y RF-CA-20 | Semana 14, pieza 6 |
 | Gestión de permisos **de documentos** (RF-CA-16 *del Core*, pieza 2 — no confundir con el enlace de un solo uso) | Semanas 6-8 |
-| Notificaciones al usuario y plantillas de correo (RF-NOT-01..07) | Semanas 7-8 |
-| Reportes (RF-REP-*) | Semana 12 |
 | Auditoría de las operaciones de documentos (RF-DOC-06) | Semana 14, pieza 6 |
 
 ### Endpoints disponibles ahora
@@ -1629,6 +1684,12 @@ Para que quede claro que es alcance, y no omisión:
 | `GET` | `/documentos/descargar?id=…` | Credencial de sesión | Descargar; sólo el dueño o un Administrador (RF-DOC-03) |
 | `POST` | `/documentos/eliminar` | Credencial de sesión | Eliminación lógica del propio documento (RF-DOC-04) |
 | `GET` | `/correo/cola` | Credencial de sesión, rol Administrador | Leer los últimos correos encolados con su cuerpo (soporte de revisión en contenedor) |
+| `GET` | `/notificaciones` | Credencial de sesión | Bandeja propia, con `tipo`, `cuerpo`, `leida` y `creadaEn` (RF-NOT-04) |
+| `POST` | `/notificaciones/{id}/leer` | Credencial de sesión | Marcar como leída sólo una notificación propia (RF-NOT-05) |
+| `POST` | `/notificaciones/correo/desactivar` | Credencial de sesión | Apagar el canal de correo del usuario (RF-NOT-07) |
+| `POST` | `/notificaciones/correo/activar` | Credencial de sesión | Volver a encolar correo al usuario (RF-NOT-07) |
+| `GET` | `/reportes/solicitudes-por-estado?desde=…&hasta=…` | Credencial de sesión | Filas `{estado, total}`; el Estándar ve sólo las suyas (RF-REP-01, 04) |
+| `GET` | `/reportes/puntualidad-por-editorial?desde=…&hasta=…` | Credencial de sesión | Filas `{editorial, total, aTiempo, porcentajeATiempo}` (RF-REP-02..05) |
 
 Las tres acciones de registro, `POST /sesion/iniciar` y las tres de recuperación son públicas
 a propósito: todavía no hay identidad que exigir. Es el mismo tratamiento que recibe `/salud`
@@ -1713,7 +1774,25 @@ en `GET /correo/cola`. Ahí viajan el **enlace de activación** y el **código d
 en el cuerpo del mensaje. Sin esa consulta no habría forma de completar el registro dentro del
 contenedor, porque la base no publica puertos.
 
-### Flujo del revisor, con curl
+El procesador de la cola está en el perfil `correo`; **no publica puerto** y no arranca con
+`up` normal:
+
+```powershell
+docker compose --profile correo run --rm enviador
+```
+
+Cada ejecución aumenta `intentos` de los pendientes. Tras `Correo__MaximoIntentos` (3 por
+defecto) la fila pasa a `Fallido` con `ultimoError` y no se vuelve a intentar (RF-NOT-10).
+Para provocar el fallo sin SMTP real, sobrecarga la configuración en la propia ejecución:
+
+```powershell
+docker compose --profile correo run --rm `
+  -e Correo__Host=127.0.0.1 -e Correo__Puerto=9 -e Correo__UsarSsl=false enviador
+```
+
+El comando anterior usa valores de prueba; **no copies ni pegues valores de `.env`**.
+
+### Revisión acumulada (flujo del revisor, con curl)
 
 Arranca la composición y ejecuta en orden. Guarda los tokens de cada `sesion/iniciar`.
 Los pasos son los seis frentes de la revisión acumulada, más documentos y la API externa.
@@ -1786,8 +1865,231 @@ curl.exe -s -X POST $base/documentos/eliminar -H "Authorization: Bearer $revisor
 ```
 
 > Si repites el flujo completo, el ejemplar `DEMO-1` queda ocupado por el préstamo de la
-> prueba de transición prohibida: usa `DEMO-2`, o reinicia la base con
-> `docker compose down -v` y vuelve a levantar.
+> prueba de transición prohibida: usa `DEMO-2`. No hace falta borrar volúmenes:
+> `docker compose down` sin `-v` conserva base y documentos.
+
+---
+
+## Notificaciones
+
+Esta sección se ejecuta **desde una base recién sembrada** (composición levantada con
+`docker compose up --build` y sin datos previos). Las credenciales de abajo son las de
+`.env.example`; si cambiaste `Siembra__*`, usa las tuyas.
+
+Ayudantes comunes para todas las comprobaciones:
+
+```powershell
+$base = 'http://localhost:8080'
+
+function Api {
+    param([string]$Metodo, [string]$Ruta, [string]$Token, [object]$Cuerpo)
+    $cabecera = @{ 'Content-Type' = 'application/json' }
+    if ($Token) { $cabecera['Authorization'] = "Bearer $Token" }
+    if ($null -eq $Cuerpo) {
+        Invoke-RestMethod -Method $Metodo -Uri "$base$Ruta" -Headers $cabecera
+    } else {
+        Invoke-RestMethod -Method $Metodo -Uri "$base$Ruta" -Headers $cabecera `
+            -Body ($Cuerpo | ConvertTo-Json -Compress)
+    }
+}
+
+function Codigo {
+    param([string]$Metodo, [string]$Ruta, [string]$Token, [object]$Cuerpo = @{})
+    $cabecera = @{ 'Content-Type' = 'application/json' }
+    if ($Token) { $cabecera['Authorization'] = "Bearer $Token" }
+    try {
+        (Invoke-WebRequest -Method $Metodo -Uri "$base$Ruta" -Headers $cabecera `
+            -Body ($Cuerpo | ConvertTo-Json -Compress) -ErrorAction Stop).StatusCode
+    } catch {
+        [int]$_.Exception.Response.StatusCode
+    }
+}
+
+$admin = (Api Post '/sesion/iniciar' $null @{ correo='admin@biblioteca.local'; contrasena='Admin2026' }).token
+$demo  = (Api Post '/sesion/iniciar' $null @{ correo='demo@biblioteca.local'; contrasena='Demo2026' }).token
+```
+
+### Bandeja, leídas y eventos de solicitudes (RF-NOT-01..06)
+
+```powershell
+# 1. Crear solicitud: notifica a los Administradores, NO al solicitante.
+$s = Api Post '/solicitudes' $demo @{ operacion = 'reportes.puntualidadPorEditorial' }
+Api Get '/notificaciones' $admin | Where-Object referenciaId -eq $s.id | Format-List id,tipo,cuerpo,leida
+Api Get '/notificaciones' $demo  | Where-Object referenciaId -eq $s.id   # debe estar vacío
+
+# 2. Cada usuario ve SOLO las suyas; la bandeja distingue leídas de no leídas.
+Api Get '/notificaciones' $admin | Select-Object id,tipo,leida
+Api Get '/notificaciones' $demo  | Select-Object id,tipo,leida
+
+# 3. Marcar como leída: la propia sí, la ajena no.
+$mia   = (Api Get '/notificaciones' $demo  | Where-Object leida -eq $false | Select-Object -First 1).id
+$ajena = (Api Get '/notificaciones' $admin | Select-Object -First 1).id
+Codigo Post "/notificaciones/$mia/leer"   $demo   # 204/200
+Codigo Post "/notificaciones/$ajena/leer" $demo   # 403/404
+Api Get '/notificaciones' $demo | Where-Object id -eq $mia | Select-Object id,leida  # leida = true
+
+# 4. Aprobar: el solicitante recibe 'solicitud.aprobada' con la misma referencia.
+Api Post '/solicitudes/aprobar' $admin @{ solicitudId = $s.id }
+Api Get '/notificaciones' $demo | Where-Object referenciaId -eq $s.id |
+    Where-Object tipo -eq 'solicitud.aprobada' | Format-List
+
+# 5. Rechazar: el cuerpo incluye literalmente el motivo.
+$s2 = Api Post '/solicitudes' $demo @{ operacion = 'reportes.solicitudesPorEstado' }
+Api Post '/solicitudes/rechazar' $admin @{ solicitudId = $s2.id; motivo = 'Cupo insuficiente' }
+Api Get '/notificaciones' $demo | Where-Object tipo -eq 'solicitud.rechazada' |
+    Select-Object -First 1 cuerpo   # contiene 'Cupo insuficiente'
+```
+
+### Evento del negocio: préstamo aprobado (RF-NOT-03)
+
+No necesita la clave de la API de tasas: bastan los ejemplares sembrados `DEMO-1` y
+`DEMO-2`. Si ya usaste `DEMO-1` en la revisión acumulada, cambia el identificador por
+`33333333-3333-3333-3333-333333333333`.
+
+```powershell
+$prestamo = Api Post '/prestamos/solicitar' $demo `
+    @{ ejemplarId = '22222222-2222-2222-2222-222222222222' }
+Api Post '/prestamos/aprobar' $admin @{ id = $prestamo.id }
+
+Api Get '/notificaciones' $demo |
+    Where-Object tipo -eq 'prestamo.aprobado' |
+    Where-Object referenciaId -eq $prestamo.id | Format-List
+
+# Doble canal (RF-NOT-06): notificación interna + UN correo encolado al socio.
+$cola = Api Get '/correo/cola?cantidad=50' $admin
+$cola | Where-Object destinatario -eq 'demo@biblioteca.local' |
+    Select-Object -First 1 asunto,cuerpo,estado,intentos
+```
+
+### Preferencia de correo (RF-NOT-07)
+
+```powershell
+function CorreosDeDemo {
+    @(Api Get '/correo/cola?cantidad=50' $admin |
+        Where-Object destinatario -eq 'demo@biblioteca.local').Count
+}
+
+$antes = CorreosDeDemo
+Codigo Post '/notificaciones/correo/desactivar' $demo @{}   # 204/200
+
+$s3 = Api Post '/solicitudes' $demo @{ operacion = 'reportes.puntualidadPorEditorial' }
+Api Post '/solicitudes/aprobar' $admin @{ solicitudId = $s3.id }
+
+$despues = CorreosDeDemo
+"$antes / $despues"     # IGUALES: la notificación interna sí existe, no hay correo nuevo
+Api Get '/notificaciones' $demo | Where-Object referenciaId -eq $s3.id |
+    Where-Object tipo -eq 'solicitud.aprobada'               # una fila
+
+Codigo Post '/notificaciones/correo/activar' $demo @{}       # restaurar
+```
+
+### Procesador de la cola y reintentos (RF-NOT-08..13)
+
+El procesador es un comando, no un servicio con puerto:
+
+```powershell
+docker compose --profile correo run --rm enviador
+```
+
+Con SMTP real configurado en `.env`, el pendiente pasa a `Enviado`. Para provocar tres
+fallos sin servidor SMTP, sobrecarga la configuración sólo en esas ejecuciones:
+
+```powershell
+1..4 | ForEach-Object {
+    docker compose --profile correo run --rm `
+        -e Correo__Host=127.0.0.1 -e Correo__Puerto=9 -e Correo__UsarSsl=false enviador
+}
+```
+
+Tras la tercera ejecución la fila queda `Fallido` con `intentos = 3` y `ultimoError` no
+vacío; la cuarta no la toca (RF-NOT-10). Compruébalo con la API, sin publicar la base:
+
+```powershell
+Api Get '/correo/cola?cantidad=50' $admin |
+    Select-Object estado,intentos,ultimoError,enviadoEn | Format-Table -AutoSize
+```
+
+O, si quieres ver la fila directamente, sin copiar ningún valor de `.env`:
+
+```powershell
+docker compose exec -T db sh -c `
+  '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT Estado, Intentos, UltimoError FROM CorreoEnCola ORDER BY CreadoEn DESC"'
+```
+
+Ejecutar el enviador dos veces sobre un correo ya `Enviado` no cambia `estado`,
+`intentos` ni `enviadoEn`, y no crea una segunda fila para el mismo evento (RF-NOT-12).
+
+---
+
+## Reportes
+
+Mismos ayudantes `Api`, `Codigo`, `$admin` y `$demo` de la sección anterior. La siembra
+de una base vacía incluye registros resueltos **hace 40 y hace 5 días**, de tres
+editoriales y de dos usuarios (RF-REP-05).
+
+### Solicitudes por estado (RF-REP-01, RF-REP-04)
+
+```powershell
+$hoy    = (Get-Date).ToUniversalTime()
+$amplio = $hoy.AddDays(-60).ToString('yyyy-MM-dd')
+$semana = $hoy.AddDays(-7).ToString('yyyy-MM-dd')
+$fin    = $hoy.ToString('yyyy-MM-dd')
+
+$solAdmin  = Api Get "/reportes/solicitudes-por-estado?desde=$amplio&hasta=$fin" $admin
+$solDemo   = Api Get "/reportes/solicitudes-por-estado?desde=$amplio&hasta=$fin" $demo
+$solAdmin | Format-Table   # Pendiente, Aprobada, Rechazada, Aplicada; total 1 cada una
+$solDemo  | Format-Table   # tres filas: NO aparece la solicitud Pendiente del Admin
+```
+
+Cada fila tiene **sólo** `estado` y `total`: no hay `solicitudId` ni `solicitanteId`.
+Con SQL, los totales coinciden con:
+
+```powershell
+docker compose exec -T db sh -c `
+  '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT Estado, COUNT(*) FROM SolicitudPermiso GROUP BY Estado"'
+```
+
+### Puntualidad por editorial (RF-REP-02, RF-REP-03, RF-REP-04)
+
+```powershell
+$punAdmin = Api Get "/reportes/puntualidad-por-editorial?desde=$amplio&hasta=$fin" $admin
+$punDemo  = Api Get "/reportes/puntualidad-por-editorial?desde=$amplio&hasta=$fin" $demo
+$punAdmin | Format-Table   # 3 filas: Prentice Hall, Editorial Norte, Editorial Sur
+$punDemo  | Format-Table   # 2 filas: NO aparece Editorial Sur (préstamo del Admin)
+```
+
+Valores esperados en la base recién sembrada:
+
+| Editorial | Total | ATiempo | PorcentajeATiempo |
+|---|--:|--:|--:|
+| Editorial Norte | 2 | 1 | 50 |
+| Editorial Sur | 1 | 1 | 100 |
+| Prentice Hall | 1 | 1 | 100 |
+
+Cuatro préstamos resueltos se resumen en tres filas: es una agregación, no un listado.
+Un préstamo cuenta como `aTiempo` cuando `resueltoEn <= fechaLimite`. Con SQL:
+
+```powershell
+docker compose exec -T db sh -c `
+  '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT r.Editorial, COUNT(*), SUM(CASE WHEN p.ResueltoEn<=p.FechaLimite THEN 1 ELSE 0 END) FROM Prestamo p JOIN Ejemplar e ON e.Id=p.EjemplarId JOIN Recurso r ON r.Id=e.RecursoId WHERE p.ResueltoEn IS NOT NULL AND p.FechaLimite IS NOT NULL GROUP BY r.Editorial"'
+```
+
+### Dos períodos, mismos datos (RF-REP-05)
+
+```powershell
+$solAmplio  = Api Get "/reportes/solicitudes-por-estado?desde=$amplio&hasta=$fin" $admin
+$solSemana  = Api Get "/reportes/solicitudes-por-estado?desde=$semana&hasta=$fin" $admin
+$punAmplio  = Api Get "/reportes/puntualidad-por-editorial?desde=$amplio&hasta=$fin" $admin
+$punSemana  = Api Get "/reportes/puntualidad-por-editorial?desde=$semana&hasta=$fin" $admin
+
+"$($solAmplio.Count) -> $($solSemana.Count)"   # 4 -> 2
+"$($punAmplio.Count) -> $($punSemana.Count)"   # 3 -> 2: Prentice Hall queda fuera
+```
+
+Ambas respuestas difieren sin que se haya tocado la base entre llamadas. Un rango
+invertido se rechaza con `400` y código `reporte.rangoInvalido`; sin sesión, `401`.
+Ambos reportes admiten Estándar y Administrador, pero el Estándar sólo ve sus propios
+registros (RD-06).
 
 ---
 
@@ -1856,6 +2158,9 @@ dotnet test tests/Biblioteca.Identidad.Tests
 dotnet test tests/Biblioteca.Permisos.Tests
 dotnet test tests/Biblioteca.Documentos.Tests
 dotnet test tests/Biblioteca.Biblioteca.Tests
+dotnet test tests/Biblioteca.Notificaciones.Tests
+dotnet test tests/Biblioteca.Correo.Tests
+dotnet test tests/Biblioteca.Reportes.Tests
 ```
 
 `Biblioteca.Api.Tests` levanta la aplicación de verdad y necesita SQL Server accesible y la
@@ -1872,8 +2177,11 @@ dotnet test tests/Biblioteca.Api.Tests
 | `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
 | `Biblioteca.Documentos.Tests` | 18 | Manejador de documentos (RF-DOC-01..04): subir, listar sin ajenos, descargar dueño/Administrador, eliminación lógica, límite de tamaño (RD-07, RD-12) |
 | `Biblioteca.Biblioteca.Tests` | 53 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, ejemplar ya prestado se rechaza controlado, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
+| `Biblioteca.Notificaciones.Tests` | 5 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
+| `Biblioteca.Correo.Tests` | 9 | Cola, reclamación condicional, reintentos limitados y estado `Fallido` (RF-NOT-08..13, RD-12) |
+| `Biblioteca.Reportes.Tests` | 6 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **256** | |
+| **Total** | **276** | |
 
 ## Defectos
 

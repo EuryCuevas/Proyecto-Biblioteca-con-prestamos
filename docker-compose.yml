@@ -12,6 +12,9 @@
 #
 # Los volúmenes con nombre «documentos» (RF-DOC-05) y «datos-sql» (RD-09) conservan
 # los archivos y la base a través de `docker compose down` SIN -v. Con -v se borran.
+#
+# El enviador de correos es un perfil aparte, sin puerto:
+# `docker compose --profile correo run --rm enviador`.
 
 services:
   api:
@@ -37,6 +40,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  enviador:
+    # Proceso de un solo disparo: no publica puerto y no arranca con `up` normal.
+    # Se ejecuta con `docker compose --profile correo run --rm enviador`.
+    build: .
+    profiles: ["correo"]
+    entrypoint: ["dotnet", "/app/enviador/Biblioteca.Correo.Enviador.dll"]
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest

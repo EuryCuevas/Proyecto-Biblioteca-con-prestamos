@@ -15,13 +15,19 @@ COPY src/Biblioteca.Documentos/Biblioteca.Documentos.csproj src/Biblioteca.Docum
 COPY src/Biblioteca.Notificaciones/Biblioteca.Notificaciones.csproj src/Biblioteca.Notificaciones/
 COPY src/Biblioteca.Reportes/Biblioteca.Reportes.csproj src/Biblioteca.Reportes/
 COPY src/Biblioteca.Api/Biblioteca.Api.csproj src/Biblioteca.Api/
+COPY tools/Biblioteca.Correo.Enviador/Biblioteca.Correo.Enviador.csproj tools/Biblioteca.Correo.Enviador/
 RUN dotnet restore src/Biblioteca.Api/Biblioteca.Api.csproj
+RUN dotnet restore tools/Biblioteca.Correo.Enviador/Biblioteca.Correo.Enviador.csproj
 
 # Después el resto del código y la publicación. Las pruebas no se compilan: la
 # restauración y la publicación van por el proyecto de la API, no por la solución
 # completa, y así tests/ puede quedarse fuera del contexto (.dockerignore).
 COPY src/ src/
+COPY tools/ tools/
 RUN dotnet publish src/Biblioteca.Api/Biblioteca.Api.csproj -c Release -o /app --no-restore
+# El enviador viaja en la MISMA imagen, pero como ejecutable aparte (RF-NOT-09):
+# la composición lo lanza con otro entrypoint y sin publicar puertos.
+RUN dotnet publish tools/Biblioteca.Correo.Enviador/Biblioteca.Correo.Enviador.csproj -c Release -o /app/enviador --no-restore
 
 # Ejecución -------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS ejecucion
@@ -38,6 +44,7 @@ RUN apt-get update \
 RUN mkdir -p /var/biblioteca/documentos && chown -R app:app /var/biblioteca
 
 COPY --from=compilacion /app .
+COPY --from=compilacion /app/enviador ./enviador
 
 # El proceso corre sin privilegios de root y escucha en 8080: el único puerto que
 # la composición publica.
