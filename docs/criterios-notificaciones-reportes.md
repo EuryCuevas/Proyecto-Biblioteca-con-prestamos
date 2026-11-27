@@ -111,7 +111,7 @@ ApiGet '/notificaciones' $demo  | Where-Object referenciaId -eq $s.id
 Sql "SELECT COUNT(*) FROM Notificacion WHERE Tipo='solicitud.creada' AND ReferenciaId='$($s.id)'"
 ```
 
-El `COUNT` debe ser igual a `Sql "SELECT COUNT(*) FROM Usuario WHERE Rol=1 AND Activo=1"`.
+El `COUNT` debe ser igual a `Sql "SELECT COUNT(*) FROM Usuario WHERE Rol='Administrador' AND Activo=1"`.
 
 ### N-02 — Aprobar solicitud notifica al solicitante (RF-NOT-02)
 
