@@ -90,7 +90,10 @@ public class PoliticaDeOperacionesTests
         // Pieza 4: cada usuario actúa sobre SU bandeja y SU preferencia de canal.
         Operaciones.NotificacionesConsultar,
         Operaciones.NotificacionesMarcarLeida,
-        Operaciones.NotificacionesConfigurarCorreo
+        Operaciones.NotificacionesConfigurarCorreo,
+        // Los reportes también son sobre los propios registros del Estándar.
+        Operaciones.ReportesSolicitudesPorEstado,
+        Operaciones.ReportesPuntualidadPorEditorial
     ];
 
     [Theory]

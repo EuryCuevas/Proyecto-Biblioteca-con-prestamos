@@ -63,6 +63,10 @@ public static class PoliticaDeOperaciones
             [Operaciones.NotificacionesMarcarLeida] = [Rol.Estandar, Rol.Administrador],
             [Operaciones.NotificacionesConfigurarCorreo] = [Rol.Estandar, Rol.Administrador],
 
+            // --- Reportes: ambos roles, pero el Estándar ve sólo sus registros (RF-REP-04) ---
+            [Operaciones.ReportesSolicitudesPorEstado] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.ReportesPuntualidadPorEditorial] = [Rol.Estandar, Rol.Administrador],
+
             // --- Auditoría (RF-AUD-07: reservada al Administrador) ---
             [Operaciones.AuditoriaConsultar] = [Rol.Administrador],
 

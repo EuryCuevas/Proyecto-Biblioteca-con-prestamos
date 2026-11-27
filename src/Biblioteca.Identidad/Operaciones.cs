@@ -49,6 +49,10 @@ public static class Operaciones
     public const string NotificacionesMarcarLeida = "notificaciones.marcarLeida";
     public const string NotificacionesConfigurarCorreo = "notificaciones.configurarCorreo";
 
+    // --- Reportes (pieza 5, práctica 5; RF-REP-01..05) ---
+    public const string ReportesSolicitudesPorEstado = "reportes.solicitudesPorEstado";
+    public const string ReportesPuntualidadPorEditorial = "reportes.puntualidadPorEditorial";
+
     // --- Auditoría (pieza 6, semana 14) ---
     public const string AuditoriaConsultar = "auditoria.consultar";
 

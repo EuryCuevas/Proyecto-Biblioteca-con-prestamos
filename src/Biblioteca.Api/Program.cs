@@ -10,6 +10,7 @@ using Biblioteca.Documentos.Persistencia;
 using Biblioteca.Nucleo.Notificacion;
 using Biblioteca.Notificaciones;
 using Biblioteca.Notificaciones.Persistencia;
+using Biblioteca.Reportes;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Acceso;
 using Biblioteca.Identidad.Administracion;
@@ -176,6 +177,12 @@ builder.Services.AddScoped<IServicioDeNotificaciones>(proveedor =>
     proveedor.GetRequiredService<ServicioDeNotificaciones>());
 builder.Services.AddScoped<IPublicaNotificacion>(proveedor =>
     proveedor.GetRequiredService<ServicioDeNotificaciones>());
+
+// =============================================================================================
+// Reportes: agregan en SQL a partir de los contextos de Permisos y Biblioteca, sin
+// tablas propias y sin exponer entidades (RF-REP-01..05).
+// =============================================================================================
+builder.Services.AddScoped<IServicioDeReportes, ServicioDeReportes>();
 
 // =============================================================================================
 // Auditoría: en la Práctica 1 no se persiste; se califica en la semana 14. El puerto ya
