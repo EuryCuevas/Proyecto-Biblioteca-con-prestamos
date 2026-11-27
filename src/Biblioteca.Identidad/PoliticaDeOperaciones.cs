@@ -58,6 +58,11 @@ public static class PoliticaDeOperaciones
             [Operaciones.PrestamosDeclararPerdido] = [Rol.Administrador],
             [Operaciones.PrestamosSolicitarEspecial] = [Rol.Estandar, Rol.Administrador],
 
+            // --- Notificaciones: bandeja y preferencia propias, ambos roles (RF-NOT-04..07) ---
+            [Operaciones.NotificacionesConsultar] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.NotificacionesMarcarLeida] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.NotificacionesConfigurarCorreo] = [Rol.Estandar, Rol.Administrador],
+
             // --- Auditoría (RF-AUD-07: reservada al Administrador) ---
             [Operaciones.AuditoriaConsultar] = [Rol.Administrador],
 

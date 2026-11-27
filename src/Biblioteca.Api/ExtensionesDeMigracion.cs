@@ -3,12 +3,13 @@ using Biblioteca.Correo.Persistencia;
 using Biblioteca.Documentos;
 using Biblioteca.Documentos.Persistencia;
 using Biblioteca.Identidad.Persistencia;
+using Biblioteca.Notificaciones.Persistencia;
 using Biblioteca.Permisos.Persistencia;
 using Microsoft.EntityFrameworkCore;
 
 namespace Biblioteca.Api;
 
-/// <summary>Aplica las migraciones de las cinco piezas al arrancar la API.</summary>
+/// <summary>Aplica las migraciones de las seis piezas al arrancar la API.</summary>
 public static class ExtensionesDeMigracion
 {
     public static async Task AplicarMigracionesAsync(IServiceProvider servicios)
@@ -31,5 +32,8 @@ public static class ExtensionesDeMigracion
 
         var documentos = servicio.ServiceProvider.GetRequiredService<DocumentosDbContext>();
         await documentos.Database.MigrateAsync();
+
+        var notificaciones = servicio.ServiceProvider.GetRequiredService<NotificacionesDbContext>();
+        await notificaciones.Database.MigrateAsync();
     }
 }

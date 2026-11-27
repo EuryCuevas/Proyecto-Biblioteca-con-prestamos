@@ -8,6 +8,8 @@ using Biblioteca.Correo.Persistencia;
 using Biblioteca.Documentos;
 using Biblioteca.Documentos.Persistencia;
 using Biblioteca.Nucleo.Notificacion;
+using Biblioteca.Notificaciones;
+using Biblioteca.Notificaciones.Persistencia;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Acceso;
 using Biblioteca.Identidad.Administracion;
@@ -71,6 +73,10 @@ builder.Services.AddDbContextFactory<PermisosDbContext>(o => o.UseSqlServer(cone
 // Pieza 3 del Core: Manejador de documentos (RF-DOC-*). El proveedor SQL Server
 // sigue registrado sólo en el host; la pieza no lo conoce (RD-01).
 builder.Services.AddDbContextFactory<DocumentosDbContext>(o => o.UseSqlServer(conexion, sql =>
+    sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
+
+// Pieza 4: notificaciones. Tablas propias, proveedor SQL Server sólo en el host (RD-01).
+builder.Services.AddDbContextFactory<NotificacionesDbContext>(o => o.UseSqlServer(conexion, sql =>
     sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
 
 // Un único reloj para todo el sistema (RD-11). Inyectarlo hace que los plazos de
@@ -159,6 +165,16 @@ builder.Services.AddScoped<SmtpEntregador>();
 builder.Services.AddScoped<IConsultaDeCorreo, ConsultaDeCorreo>();
 
 // =============================================================================================
+// Notificaciones: una sola instancia por petición sirve a la bandeja (IServicio) y
+// al puerto de publicación que usan Permisos y Préstamos (RF-NOT-01..07).
+// =============================================================================================
+builder.Services.AddScoped<ServicioDeNotificaciones>();
+builder.Services.AddScoped<IServicioDeNotificaciones>(proveedor =>
+    proveedor.GetRequiredService<ServicioDeNotificaciones>());
+builder.Services.AddScoped<IPublicaNotificacion>(proveedor =>
+    proveedor.GetRequiredService<ServicioDeNotificaciones>());
+
+// =============================================================================================
 // Auditoría: en la Práctica 1 no se persiste; se califica en la semana 14. El puerto ya
 // existe para que las piezas publiquen entradas sin acoplarse a la pieza 6.
 // =============================================================================================
@@ -209,7 +225,7 @@ builder.Services.AddControllers(opciones =>
 
 var app = builder.Build();
 
-// Aplica las migraciones de las cinco piezas al arrancar.
+// Aplica las migraciones de las seis piezas al arrancar.
 await Biblioteca.Api.ExtensionesDeMigracion.AplicarMigracionesAsync(app.Services);
 
 // Siembra el primer Administrador, el socio de demostración y el catálogo mínimo,

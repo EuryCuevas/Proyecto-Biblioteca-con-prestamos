@@ -2,6 +2,7 @@ using Biblioteca.Biblioteca.Catalogo;
 using Biblioteca.Biblioteca.Persistencia;
 using Biblioteca.Biblioteca.Socios;
 using Biblioteca.Nucleo.Errores;
+using Biblioteca.Nucleo.Notificacion;
 using Biblioteca.Permisos.Solicitudes;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,8 +11,13 @@ namespace Biblioteca.Biblioteca.Prestamos;
 public sealed class ServicioDePrestamos(
     IDbContextFactory<BibliotecaDbContext> fabrica,
     IServicioDePermisos servicioDePermisos,
-    IProveedorDeTasaDeCambio proveedorDeTasa) : IServicioDePrestamos
+    IProveedorDeTasaDeCambio proveedorDeTasa,
+    IPublicaNotificacion? publicador = null) : IServicioDePrestamos
 {
+    // Enganche de la pieza 4: las pruebas anteriores siguen funcionando sin
+    // configurar notificaciones; el host inyecta el motor real (RF-NOT-03).
+    private readonly IPublicaNotificacion notificador = publicador ?? SumideroDeNotificacion.Instancia;
+
     public async Task<Prestamo> SolicitarAsync(Guid socioId, Guid ejemplarId, CancellationToken cancelacion = default)
     {
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
@@ -86,6 +92,16 @@ public sealed class ServicioDePrestamos(
         prestamo.EntregadoEn = DateTimeOffset.UtcNow;
         prestamo.FechaLimite = DateTimeOffset.UtcNow.AddDays(14);
         await db.SaveChangesAsync(cancelacion);
+
+        await notificador.PublicarAsync(
+            new DatosDeNotificacion(
+                prestamo.SocioId,
+                "prestamo.aprobado",
+                "Préstamo aprobado",
+                "Tu préstamo fue aprobado. Puedes recoger el ejemplar en la biblioteca.",
+                prestamo.Id),
+            cancelacion);
+
         return prestamo;
     }
 

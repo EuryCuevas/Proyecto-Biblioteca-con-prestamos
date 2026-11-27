@@ -7,6 +7,7 @@
     <ProjectReference Include="..\Biblioteca.Biblioteca\Biblioteca.Biblioteca.csproj" />
     <ProjectReference Include="..\Biblioteca.Permisos\Biblioteca.Permisos.csproj" />
     <ProjectReference Include="..\Biblioteca.Documentos\Biblioteca.Documentos.csproj" />
+    <ProjectReference Include="..\Biblioteca.Notificaciones\Biblioteca.Notificaciones.csproj" />
   </ItemGroup>
 
   <ItemGroup>

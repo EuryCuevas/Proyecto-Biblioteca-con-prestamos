@@ -12,6 +12,7 @@ COPY src/Biblioteca.Correo/Biblioteca.Correo.csproj src/Biblioteca.Correo/
 COPY src/Biblioteca.Biblioteca/Biblioteca.Biblioteca.csproj src/Biblioteca.Biblioteca/
 COPY src/Biblioteca.Permisos/Biblioteca.Permisos.csproj src/Biblioteca.Permisos/
 COPY src/Biblioteca.Documentos/Biblioteca.Documentos.csproj src/Biblioteca.Documentos/
+COPY src/Biblioteca.Notificaciones/Biblioteca.Notificaciones.csproj src/Biblioteca.Notificaciones/
 COPY src/Biblioteca.Api/Biblioteca.Api.csproj src/Biblioteca.Api/
 RUN dotnet restore src/Biblioteca.Api/Biblioteca.Api.csproj
 

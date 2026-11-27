@@ -44,6 +44,11 @@ public static class Operaciones
     public const string PrestamosDeclararPerdido = "prestamos.declararPerdido";
     public const string PrestamosSolicitarEspecial = "prestamos.solicitarEspecial";
 
+    // --- Notificaciones (pieza 4, práctica 5) ---
+    public const string NotificacionesConsultar = "notificaciones.consultar";
+    public const string NotificacionesMarcarLeida = "notificaciones.marcarLeida";
+    public const string NotificacionesConfigurarCorreo = "notificaciones.configurarCorreo";
+
     // --- Auditoría (pieza 6, semana 14) ---
     public const string AuditoriaConsultar = "auditoria.consultar";
 

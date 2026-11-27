@@ -1,4 +1,5 @@
 using Biblioteca.Nucleo.Errores;
+using Biblioteca.Nucleo.Notificacion;
 using Biblioteca.Permisos.Persistencia;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,8 +17,13 @@ public interface IServicioDeSolicitudes
 public sealed class ServicioDeSolicitudes(
     IDbContextFactory<PermisosDbContext> fabrica,
     IServicioDePermisos permisos,
-    TimeProvider reloj) : IServicioDeSolicitudes
+    TimeProvider reloj,
+    IPublicaNotificacion? publicador = null) : IServicioDeSolicitudes
 {
+    // Enganche de la pieza 4: por defecto un sumidero neutro, para que las
+    // pruebas anteriores sigan construyendo el servicio sin notificaciones.
+    private readonly IPublicaNotificacion notificador = publicador ?? SumideroDeNotificacion.Instancia;
+
     public async Task<SolicitudPermiso> CrearAsync(Guid solicitanteId, string operacion, CancellationToken cancelacion = default)
     {
         if (string.IsNullOrWhiteSpace(operacion))
@@ -33,6 +39,14 @@ public sealed class ServicioDeSolicitudes(
         };
         db.SolicitudesPermiso.Add(solicitud);
         await db.SaveChangesAsync(cancelacion);
+
+        await notificador.PublicarAdministradoresAsync(
+            "solicitud.creada",
+            "Nueva solicitud de permiso",
+            $"El socio {solicitanteId} solicitó la operación {solicitud.Operacion}.",
+            solicitud.Id,
+            cancelacion);
+
         return solicitud;
     }
 
@@ -68,6 +82,16 @@ public sealed class ServicioDeSolicitudes(
         solicitud.Aplicar(ahora);
         await permisos.OtorgarAsync(solicitud.SolicitanteId, solicitud.Operacion, solicitud.Id, ahora, cancelacion);
         await db.SaveChangesAsync(cancelacion);
+
+        await notificador.PublicarAsync(
+            new DatosDeNotificacion(
+                solicitud.SolicitanteId,
+                "solicitud.aprobada",
+                "Solicitud aprobada",
+                $"Tu solicitud para {solicitud.Operacion} fue aprobada.",
+                solicitud.Id),
+            cancelacion);
+
         return solicitud;
     }
 
@@ -81,6 +105,16 @@ public sealed class ServicioDeSolicitudes(
         var ahora = reloj.GetUtcNow();
         solicitud.Rechazar(adminId, motivo, ahora);
         await db.SaveChangesAsync(cancelacion);
+
+        await notificador.PublicarAsync(
+            new DatosDeNotificacion(
+                solicitud.SolicitanteId,
+                "solicitud.rechazada",
+                "Solicitud rechazada",
+                $"Tu solicitud para {solicitud.Operacion} fue rechazada. Motivo: {solicitud.MotivoRechazo}",
+                solicitud.Id),
+            cancelacion);
+
         return solicitud;
     }
 }

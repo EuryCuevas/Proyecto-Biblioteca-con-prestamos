@@ -68,8 +68,9 @@ public class PoliticaDeOperacionesTests
     }
 
     /// <summary>
-    /// Operaciones que, por diseño, admiten ambos roles: acting sobre la propia cuenta
-    /// y sobre los propios documentos. No son una fuga: el Estándar actúa sobre sí mismo.
+    /// Operaciones que, por diseño, admiten ambos roles: actuar sobre la propia cuenta,
+    /// los propios documentos y la propia bandeja de notificaciones. No son una fuga:
+    /// el Estándar actúa siempre sobre sí mismo.
     /// </summary>
     private static readonly HashSet<string> OperacionesAbiertasAAmbosRoles =
     [
@@ -85,7 +86,11 @@ public class PoliticaDeOperacionesTests
         Operaciones.DocumentosEliminar,
         Operaciones.PrestamosSolicitar,
         Operaciones.PrestamosDevolver,
-        Operaciones.PrestamosSolicitarEspecial
+        Operaciones.PrestamosSolicitarEspecial,
+        // Pieza 4: cada usuario actúa sobre SU bandeja y SU preferencia de canal.
+        Operaciones.NotificacionesConsultar,
+        Operaciones.NotificacionesMarcarLeida,
+        Operaciones.NotificacionesConfigurarCorreo
     ];
 
     [Theory]
