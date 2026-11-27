@@ -315,7 +315,7 @@ filas agrupadas `{ "estado": "...", "total": N }`, una por estado presente, y **
 listado de solicitudes (no aparece `solicitudId` ni `solicitanteId`).
 
 **Cómo comprobarlo:** `ApiGet '/reportes/solicitudes-por-estado?desde=2026-01-01&hasta=2026-12-31' $admin`
-y comparar con `Sql "SELECT Estado, COUNT(*) FROM Solicitud GROUP BY Estado"`.
+y comparar con `Sql "SELECT Estado, COUNT(*) FROM SolicitudPermiso GROUP BY Estado"`.
 
 ### R-02 — Reporte del negocio responde una pregunta real (RF-REP-02)
 
@@ -336,7 +336,7 @@ que resume, y la agregación se ejecuta en SQL/EF (`GROUP BY`), no en un listado
 resume en la respuesta.
 
 **Cómo comprobarlo:** comparar `@(ApiGet ...).Count` con
-`[int](Sql "SELECT COUNT(*) FROM Solicitud")` y con
+`[int](Sql "SELECT COUNT(*) FROM SolicitudPermiso")` y con
 `[int](Sql "SELECT COUNT(*) FROM Prestamo WHERE ResueltoEn IS NOT NULL AND FechaLimite IS NOT NULL")`.
 
 ### R-04 — Un Estándar no ve datos ajenos (RF-REP-04)
@@ -350,7 +350,7 @@ respuesta ningún identificador de otro usuario.
 
 ```powershell
 ApiGet '/reportes/solicitudes-por-estado?desde=2026-01-01&hasta=2026-12-31' $demo
-Sql "SELECT Estado, COUNT(*) FROM Solicitud WHERE SolicitanteId=(SELECT Id FROM Usuario WHERE Correo='demo@biblioteca.local') GROUP BY Estado"
+Sql "SELECT Estado, COUNT(*) FROM SolicitudPermiso WHERE SolicitanteId=(SELECT Id FROM Usuario WHERE Correo='demo@biblioteca.local') GROUP BY Estado"
 ApiGet '/reportes/puntualidad-por-editorial?desde=2026-01-01&hasta=2026-12-31' $demo
 ```
 
