@@ -326,7 +326,7 @@ donde `aTiempo` cuenta los préstamos devueltos con `ResueltoEn <= FechaLimite`.
 conteo de filas: incluye el cálculo de puntualidad.
 
 **Cómo comprobarlo:** `ApiGet '/reportes/puntualidad-por-editorial?desde=2026-01-01&hasta=2026-12-31' $admin`
-y verificar los valores contra `Sql "SELECT Editorial, COUNT(*), SUM(CASE WHEN p.ResueltoEn<=p.FechaLimite THEN 1 ELSE 0 END) FROM Prestamo p JOIN Recurso r ON r.Id=p.RecursoId GROUP BY Editorial"`.
+y verificar los valores contra `Sql "SELECT r.Editorial, COUNT(*), SUM(CASE WHEN p.ResueltoEn<=p.FechaLimite THEN 1 ELSE 0 END) FROM Prestamo p JOIN Ejemplar e ON e.Id=p.EjemplarId JOIN Recurso r ON r.Id=e.RecursoId WHERE p.ResueltoEn IS NOT NULL AND p.FechaLimite IS NOT NULL GROUP BY r.Editorial"`. El préstamo apunta a un `Ejemplar`, y es éste el que pertenece a un `Recurso` con `Editorial`.
 
 ### R-03 — Agregación real en ambos reportes (RF-REP-03)
 
@@ -337,7 +337,7 @@ resume en la respuesta.
 
 **Cómo comprobarlo:** comparar `@(ApiGet ...).Count` con
 `[int](Sql "SELECT COUNT(*) FROM Solicitud")` y con
-`[int](Sql "SELECT COUNT(*) FROM Prestamo WHERE ResueltoEn IS NOT NULL")`.
+`[int](Sql "SELECT COUNT(*) FROM Prestamo WHERE ResueltoEn IS NOT NULL AND FechaLimite IS NOT NULL")`.
 
 ### R-04 — Un Estándar no ve datos ajenos (RF-REP-04)
 
