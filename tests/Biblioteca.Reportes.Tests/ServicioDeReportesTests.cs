@@ -118,6 +118,73 @@ public sealed class ServicioDeReportesTests
         Assert.Equal("reporte.rangoInvalido", ex.Codigo);
     }
 
+    [Fact]
+    public void Prestamo_perdido_no_cuenta_como_devolucion()
+    {
+        // H-02: ResueltoEn también se llena al declarar un préstamo perdido, pero
+        // ese préstamo no es una devolución y no debe entrar en el reporte.
+        var opcionesPermisos = new DbContextOptionsBuilder<PermisosDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .Options;
+        var opcionesBiblioteca = new DbContextOptionsBuilder<BibliotecaDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .Options;
+
+        var recurso = new Recurso
+        {
+            Id = Guid.NewGuid(),
+            Titulo = "Perdido",
+            Autor = "A",
+            Editorial = "Editorial Perdida",
+            Activo = true
+        };
+        var ejemplar = new Ejemplar
+        {
+            Id = Guid.NewGuid(),
+            RecursoId = recurso.Id,
+            Codigo = "P-1",
+            IngresadoEn = DateTimeOffset.UtcNow.AddDays(-10)
+        };
+        var socio = new Socio
+        {
+            Id = _demoId,
+            UsuarioId = _demoId,
+            NumeroSocio = "DEM-0002",
+            AltaEn = DateTimeOffset.UtcNow.AddDays(-10)
+        };
+        var resuelto = DateTimeOffset.UtcNow.AddDays(-1).ToOffset(TimeSpan.FromHours(-5));
+
+        using (var db = new BibliotecaDbContext(opcionesBiblioteca))
+        {
+            db.Recursos.Add(recurso);
+            db.Ejemplares.Add(ejemplar);
+            db.Socios.Add(socio);
+            db.Prestamos.Add(new Prestamo
+            {
+                Id = Guid.NewGuid(),
+                SocioId = socio.Id,
+                Socio = socio,
+                EjemplarId = ejemplar.Id,
+                Ejemplar = ejemplar,
+                Estado = EstadoPrestamo.Perdido,
+                SolicitadoEn = resuelto.AddDays(-3),
+                EntregadoEn = resuelto.AddDays(-2),
+                ResueltoEn = resuelto,
+                FechaLimite = resuelto.AddDays(-1)
+            });
+            db.SaveChanges();
+        }
+
+        var servicio = new ServicioDeReportes(
+            new Fabrica<PermisosDbContext>(opcionesPermisos),
+            new Fabrica<BibliotecaDbContext>(opcionesBiblioteca));
+
+        var filas = servicio.PuntualidadPorEditorialAsync(
+            _hoy.AddDays(-7), _hoy, _adminId, true).GetAwaiter().GetResult();
+
+        Assert.Empty(filas);
+    }
+
     private void SembrarPermisos()
     {
         var ahora = DateTimeOffset.UtcNow;

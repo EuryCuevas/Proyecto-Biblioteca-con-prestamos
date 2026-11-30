@@ -12,7 +12,7 @@ public sealed record FilaSolicitudesPorEstado(EstadoSolicitud Estado, int Total)
 
 /// <summary>
 /// Fila del reporte del negocio: una editorial y qué parte de sus préstamos
-/// resueltos se devolvió dentro del plazo (RF-REP-02).
+/// devueltos se devolvió dentro del plazo (RF-REP-02).
 /// </summary>
 public sealed record FilaPuntualidadPorEditorial(
     string Editorial,
@@ -93,7 +93,8 @@ public sealed class ServicioDeReportes(
         await using var db = await fabricaBiblioteca.CreateDbContextAsync(cancelacion);
         IQueryable<Prestamo> consulta = db.Prestamos
             .AsNoTracking()
-            .Where(p => p.ResueltoEn != null
+            .Where(p => p.Estado == EstadoPrestamo.Devuelto
+                        && p.ResueltoEn != null
                         && p.FechaLimite != null
                         && p.ResueltoEn >= inicio
                         && p.ResueltoEn <= fin);
