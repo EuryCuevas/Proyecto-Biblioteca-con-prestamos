@@ -89,3 +89,20 @@ GET /correo/cola?cantidad=101 -> 200 (respeta el tope de 100)
 
 La última observación (`cantidad <= 0` se transforma en 1) se dejó sin corregir y se
 explica en la bitácora: es de baja gravedad y no altera reglas de negocio ni datos.
+
+## Verificación final de los seis frentes
+
+```
+dotnet build Biblioteca.sln --no-restore   -> 0 Errores, 58 Advertencias
+scripts/probar-asignacion-3.ps1            -> 170/170 sin base; Api.Tests omitido sin entorno
+clon limpio + el mismo comando             -> 170/170 sin base; Api.Tests omitido sin entorno
+docker compose up -d --build               -> db Healthy, api Started
+GET http://localhost:8080/salud            -> 200 {"estado":"ok",...}
+docker compose down (sin -v) + up -d       -> /salud 200; Usuario=5, Documento=1, Notificacion=14, Prestamo=2
+docker compose --profile correo run --rm enviador -> Proceso terminado. Enviados: 0. Con fallo: 15
+```
+
+El procesador terminó con código 1 porque no hay SMTP real configurado en el entorno; el
+registro quedó como `Fallido`, sin duplicar filas (`Fallido=2`, `Pendiente=15`, total 17).
+Es el comportamiento best-effort ya documentado en la Práctica 5, no un fallo de la
+compilación ni de las pruebas.
