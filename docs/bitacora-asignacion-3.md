@@ -10,9 +10,10 @@ con un commit por hallazgo, añadir una prueba por hallazgo que fallara antes y 
 después, dejar un único comando de pruebas, escribir esta bitácora y publicar el tag
 `asignacion-3`.
 
-En la sesión confirmé: «Ok realízalo como lo indicas» y, al preguntar por el avance,
-«Ok realiza lo que falta». Antes, la instrucción de la Práctica 5 era terminar lo que
-faltaba y verificarlo desde el contexto del repositorio.
+En la sesión autoricé la ejecución de la auditoría y las correcciones según lo acordado;
+después solicité que se completaran los pasos pendientes de la entrega. Antes, la
+instrucción de la Práctica 5 era terminar lo que faltaba y verificarlo desde el contexto
+del repositorio.
 
 ## Qué entregó el agente
 
@@ -65,7 +66,7 @@ rompe. La prueba nueva falló antes y pasa después.
 ### H-02 — Préstamo perdido en el reporte (media)
 
 **Criterio incumplido:** R-02/R-03/R-06 y RF-REP-02. El filtro usaba sólo `ResueltoEn`,
-pero `DeclararPerdidoAsync` también lo llena; un préstamo perdido aparecía como
+pero `DeclararPerdidoAsync` también lo llena, un préstamo perdido aparecía como
 devolución.
 
 **Cambio:** la consulta de puntualidad exige `Estado == EstadoPrestamo.Devuelto`. La
