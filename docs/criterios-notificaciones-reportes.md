@@ -219,6 +219,27 @@ Sql "SELECT CorreoActivo FROM PreferenciaDeNotificacion WHERE UsuarioId=(SELECT 
 `antes` = `despues`, `CorreoActivo = 0`, y la notificación interna sí existe. Restaurar con
 `/notificaciones/correo/activar` al terminar.
 
+### N-09 — Destinatario inválido no rompe la operación (RF-NOT-06, RD-07)
+
+**Dado** un usuario con un correo mal formado en la base, **cuando** se publica una
+notificación para él, **entonces** `IEncolaCorreo` rechaza el destino con el código estable
+`correo.destinatarioInvalido` (nunca con `ArgumentException`), la fila interna de
+`Notificacion` se guarda igual y la operación que originó el evento no falla por culpa del
+canal de correo.
+
+**Cómo comprobarlo:** pruebas unitarias con un `IEncolaCorreo` falso que lanza ese
+`ExcepcionDominio` y con el `EncolaCorreo` real sobre un contexto InMemory.
+
+### N-10 — Publicar dos veces el mismo evento no duplica (RF-NOT-06)
+
+**Dado** un evento con `ReferenciaId`, **cuando** se publica dos veces con el mismo
+`(DestinatarioId, Tipo, ReferenciaId)`, **entonces** existe una sola fila en `Notificacion` y
+una sola fila en `CorreoEnCola`. La idempotencia se aplica sólo cuando hay `ReferenciaId`;
+los eventos sin referencia siguen publicándose cada vez.
+
+**Cómo comprobarlo:** prueba unitaria que publica dos veces el mismo
+`DatosDeNotificacion` y cuenta filas en la bandeja y llamadas al encolador.
+
 ---
 
 ## 3. Cola de correos (RF-NOT-08 a 13)
@@ -319,14 +340,15 @@ y comparar con `Sql "SELECT Estado, COUNT(*) FROM SolicitudPermiso GROUP BY Esta
 
 ### R-02 — Reporte del negocio responde una pregunta real (RF-REP-02)
 
-**Dado** préstamos resueltos en el período, **cuando** se consulta
+**Dado** préstamos **devueltos** en el período, **cuando** se consulta
 `GET /reportes/puntualidad-por-editorial?desde=<desde>&hasta=<hasta>`, **entonces** se obtiene
 por editorial `{ "editorial": "...", "total": N, "aTiempo": M, "porcentajeATiempo": P }`,
 donde `aTiempo` cuenta los préstamos devueltos con `ResueltoEn <= FechaLimite`. No es un
-conteo de filas: incluye el cálculo de puntualidad.
+conteo de filas: incluye el cálculo de puntualidad. `ResueltoEn` no basta: un préstamo
+declarado perdido también tiene `ResueltoEn`, pero **no es una devolución**.
 
 **Cómo comprobarlo:** `ApiGet '/reportes/puntualidad-por-editorial?desde=2026-01-01&hasta=2026-12-31' $admin`
-y verificar los valores contra `Sql "SELECT r.Editorial, COUNT(*), SUM(CASE WHEN p.ResueltoEn<=p.FechaLimite THEN 1 ELSE 0 END) FROM Prestamo p JOIN Ejemplar e ON e.Id=p.EjemplarId JOIN Recurso r ON r.Id=e.RecursoId WHERE p.ResueltoEn IS NOT NULL AND p.FechaLimite IS NOT NULL GROUP BY r.Editorial"`. El préstamo apunta a un `Ejemplar`, y es éste el que pertenece a un `Recurso` con `Editorial`.
+y verificar los valores contra `Sql "SELECT r.Editorial, COUNT(*), SUM(CASE WHEN p.ResueltoEn<=p.FechaLimite THEN 1 ELSE 0 END) FROM Prestamo p JOIN Ejemplar e ON e.Id=p.EjemplarId JOIN Recurso r ON r.Id=e.RecursoId WHERE p.Estado='Devuelto' AND p.ResueltoEn IS NOT NULL AND p.FechaLimite IS NOT NULL GROUP BY r.Editorial"`. El préstamo apunta a un `Ejemplar`, y es éste el que pertenece a un `Recurso` con `Editorial`.
 
 ### R-03 — Agregación real en ambos reportes (RF-REP-03)
 
@@ -337,7 +359,7 @@ resume en la respuesta.
 
 **Cómo comprobarlo:** comparar `@(ApiGet ...).Count` con
 `[int](Sql "SELECT COUNT(*) FROM SolicitudPermiso")` y con
-`[int](Sql "SELECT COUNT(*) FROM Prestamo WHERE ResueltoEn IS NOT NULL AND FechaLimite IS NOT NULL")`.
+`[int](Sql "SELECT COUNT(*) FROM Prestamo WHERE Estado='Devuelto' AND ResueltoEn IS NOT NULL AND FechaLimite IS NOT NULL")`.
 
 ### R-04 — Un Estándar no ve datos ajenos (RF-REP-04)
 
@@ -374,6 +396,15 @@ ApiGet "/reportes/puntualidad-por-editorial?desde=$semana&hasta=$fin" $admin
 
 La respuesta del rango amplio incluye los registros de hace 40 días; la de la última semana
 no. Ambos reportes cambian, sin que se haya tocado la base entre llamadas.
+
+### R-06 — Un préstamo perdido no cuenta como devolución (RF-REP-02)
+
+**Dado** un préstamo en estado `Perdido` con `ResueltoEn` y `FechaLimite` dentro del período,
+**cuando** se consulta el reporte de puntualidad, **entonces** ese préstamo no aparece en
+ninguna fila: ni en `Total` ni en `ATiempo`. Sólo cuentan los préstamos en estado `Devuelto`.
+
+**Cómo comprobarlo:** prueba unitaria que siembra un préstamo perdido con offset distinto y
+comprueba que el reporte no lo incluye.
 
 ---
 

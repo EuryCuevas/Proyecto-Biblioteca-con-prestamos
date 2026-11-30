@@ -83,6 +83,12 @@ docker compose --profile correo run --rm enviador
 - Los rechazos controlados se modelan con `ErrorDominio` y códigos estables
   (`prefijo.contexto`), nunca con excepciones crudas ni cadenas sueltas.
 - Todo lo temporal usa `TimeProvider` inyectado para poder sustituirlo por un reloj falso.
+- Publicar una notificación es idempotente por `(destinatario, tipo, referencia)` cuando hay
+  referencia; el canal de correo es best-effort: un destinatario inválido se rechaza con
+  `correo.destinatarioInvalido`, pero no puede romper la operación que originó el evento ni
+  borrar la notificación interna.
+- Los reportes de devoluciones cuentan sólo préstamos en estado `Devuelto`. `ResueltoEn`
+  también se llena al declarar un préstamo perdido, así que por sí solo no significa devolución.
 - Cada nueva tabla vive en su pieza; la **migración** se genera en
   `src/Biblioteca.Api/Migraciones/<Pieza>/` y se registra en `ExtensionesDeMigracion`.
 - Toda acción de controlador lleva `[RequiereOperacion(...)]`. La operación se declara en
