@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Biblioteca.Notificaciones\Biblioteca.Notificaciones.csproj" />
+    <ProjectReference Include="..\..\src\Biblioteca.Correo\Biblioteca.Correo.csproj" />
   </ItemGroup>
 
 </Project>

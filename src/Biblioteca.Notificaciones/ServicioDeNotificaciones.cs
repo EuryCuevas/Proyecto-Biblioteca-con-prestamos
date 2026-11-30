@@ -170,12 +170,21 @@ public sealed class ServicioDeNotificaciones(
             return;
         }
 
-        await encolaCorreo.EncolarAsync(
-            correo,
-            datos.Titulo,
-            datos.Cuerpo,
-            plantilla: "notificacion",
-            datoPlantilla: datos.Tipo,
-            cancelacion: cancelacion);
+        try
+        {
+            await encolaCorreo.EncolarAsync(
+                correo,
+                datos.Titulo,
+                datos.Cuerpo,
+                plantilla: "notificacion",
+                datoPlantilla: datos.Tipo,
+                cancelacion: cancelacion);
+        }
+        catch (ExcepcionDominio ex) when (ex.Codigo == "correo.destinatarioInvalido")
+        {
+            // H-01: el correo es un canal best-effort. Un destino mal formado se
+            // rechaza con código estable, pero no puede tumbar la operación que
+            // originó el evento: la notificación interna ya quedó guardada.
+        }
     }
 }

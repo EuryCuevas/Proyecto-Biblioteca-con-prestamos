@@ -1,3 +1,5 @@
+using Biblioteca.Correo;
+using Biblioteca.Correo.Persistencia;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Entidades;
 using Biblioteca.Identidad.Persistencia;
@@ -186,6 +188,58 @@ public sealed class ServicioDeNotificacionesTests
             Assert.Single(notificaciones);
             Assert.Equal(activo, notificaciones[0].UsuarioId);
         }
+    }
+
+    [Fact]
+    public void Publicar_con_destinatario_invalido_deja_la_notificacion_y_no_falla()
+    {
+        // H-01: el canal de correo es best-effort; un destino mal formado no puede
+        // tumbar la operación que originó el evento ni borrar la bandeja interna.
+        var servicio = new ServicioDeNotificaciones(
+            new Fabrica<NotificacionesDbContext>(_opcionesNotificaciones),
+            new Fabrica<IdentidadDbContext>(_opcionesIdentidad),
+            new EncoladorQueRechazaDestinatario(),
+            TimeProvider.System);
+
+        var fallo = Record.Exception(() => servicio.PublicarAsync(new DatosDeNotificacion(
+            _demoId,
+            "solicitud.aprobada",
+            "Solicitud aprobada",
+            "Tu solicitud fue aprobada.",
+            Guid.NewGuid())).GetAwaiter().GetResult());
+
+        Assert.Null(fallo);
+        using var db = new NotificacionesDbContext(_opcionesNotificaciones);
+        Assert.Single(db.Notificaciones.AsNoTracking().ToList());
+    }
+
+    [Fact]
+    public void Encolar_con_destinatario_invalido_usa_codigo_estable()
+    {
+        // H-01: RD-07 exige ErrorDominio con código estable, no ArgumentException.
+        var opciones = new DbContextOptionsBuilder<CorreoDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString("N"))
+            .Options;
+        var encolador = new EncolaCorreo(new Fabrica<CorreoDbContext>(opciones), TimeProvider.System);
+
+        var ex = Assert.Throws<ExcepcionDominio>(() => encolador.EncolarAsync(
+            "correo-invalido", "Asunto", "Cuerpo").GetAwaiter().GetResult());
+
+        Assert.Equal("correo.destinatarioInvalido", ex.Codigo);
+    }
+
+    private sealed class EncoladorQueRechazaDestinatario : IEncolaCorreo
+    {
+        public Task EncolarAsync(
+            string destinatario,
+            string asunto,
+            string cuerpo,
+            string? plantilla = null,
+            string? datoPlantilla = null,
+            CancellationToken cancelacion = default)
+            => throw ExcepcionDominio.Validacion(
+                "correo.destinatarioInvalido",
+                "El destinatario del correo no es válido.");
     }
 
     private sealed class Fabrica<T>(DbContextOptions<T> opciones) : IDbContextFactory<T>

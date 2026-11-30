@@ -3,6 +3,7 @@ using System.Net.Mail;
 using Biblioteca.Correo.Entidades;
 using Biblioteca.Correo.Persistencia;
 using Biblioteca.Nucleo.Configuracion;
+using Biblioteca.Nucleo.Errores;
 using Biblioteca.Nucleo.Notificacion;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,7 +31,9 @@ public sealed class EncolaCorreo(
         // excepción sin manejar (RD-07).
         if (string.IsNullOrWhiteSpace(destinatario) || !MailAddress.TryCreate(destinatario, out var parsed))
         {
-            throw new ArgumentException("El destinatario del correo no es válido.", nameof(destinatario));
+            throw ExcepcionDominio.Validacion(
+                "correo.destinatarioInvalido",
+                "El destinatario del correo no es válido.");
         }
 
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
