@@ -228,6 +228,49 @@ public sealed class ServicioDeNotificacionesTests
         Assert.Equal("correo.destinatarioInvalido", ex.Codigo);
     }
 
+    [Fact]
+    public void Publicar_dos_veces_el_mismo_evento_no_duplica()
+    {
+        // H-03: la publicación es idempotente por (destinatario, tipo, referencia);
+        // un reintento del publicador no debe llenar dos veces la bandeja ni el correo.
+        var encolador = new EncoladorQueCuenta();
+        var servicio = new ServicioDeNotificaciones(
+            new Fabrica<NotificacionesDbContext>(_opcionesNotificaciones),
+            new Fabrica<IdentidadDbContext>(_opcionesIdentidad),
+            encolador,
+            TimeProvider.System);
+        var datos = new DatosDeNotificacion(
+            _demoId,
+            "prestamo.aprobado",
+            "Préstamo aprobado",
+            "Tu préstamo fue aprobado.",
+            Guid.NewGuid());
+
+        servicio.PublicarAsync(datos).GetAwaiter().GetResult();
+        servicio.PublicarAsync(datos).GetAwaiter().GetResult();
+
+        using var db = new NotificacionesDbContext(_opcionesNotificaciones);
+        Assert.Single(db.Notificaciones.AsNoTracking().ToList());
+        Assert.Equal(1, encolador.Llamadas);
+    }
+
+    private sealed class EncoladorQueCuenta : IEncolaCorreo
+    {
+        public int Llamadas { get; private set; }
+
+        public Task EncolarAsync(
+            string destinatario,
+            string asunto,
+            string cuerpo,
+            string? plantilla = null,
+            string? datoPlantilla = null,
+            CancellationToken cancelacion = default)
+        {
+            Llamadas++;
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class EncoladorQueRechazaDestinatario : IEncolaCorreo
     {
         public Task EncolarAsync(

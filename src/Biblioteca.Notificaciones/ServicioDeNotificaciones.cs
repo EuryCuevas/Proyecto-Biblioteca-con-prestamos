@@ -79,6 +79,19 @@ public sealed class ServicioDeNotificaciones(
     public async Task PublicarAsync(DatosDeNotificacion datos, CancellationToken cancelacion = default)
     {
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
+
+        // H-03: si el mismo evento se publica dos veces (por ejemplo, por un
+        // reintento del publicador), la bandeja y el correo no se duplican.
+        if (datos.ReferenciaId.HasValue
+            && await db.Notificaciones.AnyAsync(
+                n => n.UsuarioId == datos.DestinatarioId
+                     && n.Tipo == datos.Tipo
+                     && n.ReferenciaId == datos.ReferenciaId,
+                cancelacion))
+        {
+            return;
+        }
+
         db.Notificaciones.Add(new Notificacion
         {
             UsuarioId = datos.DestinatarioId,
