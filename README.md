@@ -2152,16 +2152,17 @@ siguen respondiendo. Es la respuesta real que produce el proyecto sin clave.
 Las suites de las piezas corren desde un clon limpio **sin base de datos** (RD-12), una por
 invocación:
 
+Con un solo comando se ejecuta toda la suite desde un clon limpio:
+
 ```powershell
-dotnet test tests/Biblioteca.Nucleo.Tests
-dotnet test tests/Biblioteca.Identidad.Tests
-dotnet test tests/Biblioteca.Permisos.Tests
-dotnet test tests/Biblioteca.Documentos.Tests
-dotnet test tests/Biblioteca.Biblioteca.Tests
-dotnet test tests/Biblioteca.Notificaciones.Tests
-dotnet test tests/Biblioteca.Correo.Tests
-dotnet test tests/Biblioteca.Reportes.Tests
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-asignacion-3.ps1
 ```
+
+Ese comando corre las ocho suites de pieza sin base ni red (RD-12) y, si el entorno tiene
+`ConnectionStrings__Biblioteca` y `Correo__UrlBasePublica` con SQL accesible desde el host,
+añade `Biblioteca.Api.Tests`. Si no tiene esas variables, la omite con un aviso: la
+verificación de la aplicación real está documentada en el [contenedor](#contenedor) con
+`GET /salud`.
 
 `Biblioteca.Api.Tests` levanta la aplicación de verdad y necesita SQL Server accesible y la
 cadena de conexión en el entorno (`$env:ConnectionStrings__Biblioteca`, §2):
@@ -2177,11 +2178,11 @@ dotnet test tests/Biblioteca.Api.Tests
 | `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
 | `Biblioteca.Documentos.Tests` | 18 | Manejador de documentos (RF-DOC-01..04): subir, listar sin ajenos, descargar dueño/Administrador, eliminación lógica, límite de tamaño (RD-07, RD-12) |
 | `Biblioteca.Biblioteca.Tests` | 53 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, ejemplar ya prestado se rechaza controlado, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
-| `Biblioteca.Notificaciones.Tests` | 5 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
+| `Biblioteca.Notificaciones.Tests` | 8 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
 | `Biblioteca.Correo.Tests` | 9 | Cola, reclamación condicional, reintentos limitados y estado `Fallido` (RF-NOT-08..13, RD-12) |
-| `Biblioteca.Reportes.Tests` | 6 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
+| `Biblioteca.Reportes.Tests` | 7 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **276** | |
+| **Total** | **280** | |
 
 ## Defectos
 
