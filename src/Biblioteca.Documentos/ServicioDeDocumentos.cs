@@ -1,5 +1,6 @@
 using Biblioteca.Documentos.Entidades;
 using Biblioteca.Documentos.Persistencia;
+using Biblioteca.Nucleo.Auditoria;
 using Biblioteca.Nucleo.Errores;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,9 +25,12 @@ public sealed class ServicioDeDocumentos(
     IDbContextFactory<DocumentosDbContext> fabrica,
     IAlmacenDeArchivos almacen,
     OpcionesDeDocumentos opciones,
-    TimeProvider reloj) : IServicioDeDocumentos
+    TimeProvider reloj,
+    IPublicaAuditoria? auditoria = null) : IServicioDeDocumentos
 {
     private const int TamanoDeBloque = 81_920;
+
+    private readonly IPublicaAuditoria registrador = auditoria ?? AuditoriaNula.Instancia;
 
     public async Task<Documento> SubirAsync(
         Guid subidoPor,
@@ -63,6 +67,7 @@ public sealed class ServicioDeDocumentos(
                 "documento.archivoVacio", "El archivo está vacío.");
         }
 
+        var subidoEn = reloj.GetUtcNow();
         var documento = new Documento
         {
             Id = Guid.NewGuid(),
@@ -70,7 +75,7 @@ public sealed class ServicioDeDocumentos(
             Tipo = tipo.Trim(),
             TamanoEnBytes = bytes.Length,
             SubidoPorId = subidoPor,
-            SubidoEn = reloj.GetUtcNow()
+            SubidoEn = subidoEn
         };
 
         await using (var destino = new MemoryStream(bytes, writable: false))
@@ -81,6 +86,20 @@ public sealed class ServicioDeDocumentos(
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
         db.Documentos.Add(documento);
         await db.SaveChangesAsync(cancelacion);
+
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            subidoPor.ToString(),
+            VocabularioDeAuditoria.DocumentoSubido,
+            VocabularioDeAuditoria.Documento,
+            documento.Id.ToString(),
+            subidoEn,
+            "null",
+            ValoresDeAuditoria.Pares(
+                ("Nombre", documento.Nombre),
+                ("Tipo", documento.Tipo),
+                ("TamanoEnBytes", documento.TamanoEnBytes),
+                ("SubidoPor", subidoPor.ToString()))),
+            cancelacion);
 
         return documento;
     }
@@ -165,8 +184,26 @@ public sealed class ServicioDeDocumentos(
 
         // RF-DOC-04: eliminación lógica. Se marca y se guarda; la fila y el
         // archivo físico del almacén se conservan.
-        documento.EliminadoEn = reloj.GetUtcNow();
+        var eliminadoEn = reloj.GetUtcNow();
+        documento.EliminadoEn = eliminadoEn;
         await db.SaveChangesAsync(cancelacion);
+
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            solicitante.ToString(),
+            VocabularioDeAuditoria.DocumentoEliminado,
+            VocabularioDeAuditoria.Documento,
+            documento.Id.ToString(),
+            eliminadoEn,
+            ValoresDeAuditoria.Pares(
+                ("Nombre", documento.Nombre),
+                ("EliminadoEn", "null"),
+                ("EliminadoPor", documento.SubidoPorId.ToString())),
+            ValoresDeAuditoria.Pares(
+                ("Nombre", documento.Nombre),
+                ("EliminadoEn", eliminadoEn.ToString("O")),
+                ("EliminadoPor", solicitante.ToString()),
+                ("EsAdministrador", esAdministrador))),
+            cancelacion);
 
         return documento;
     }

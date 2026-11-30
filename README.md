@@ -15,6 +15,9 @@ Prácticas entregadas sobre este repositorio:
    `docker compose`, volumen persistente y API externa de tasas de cambio.
 5. **Práctica 5** — Notificaciones (doble canal interno y correo), cola de correos con
    reintentos limitados y reportes con agregación.
+6. **Asignación 4** — Historial de auditoría (pieza 6 del Core): eventos inmutables,
+   consulta reservada al Administrador y trazabilidad de permisos, documentos, roles y
+   contraseñas.
 
 > Para revisar el proyecto rápido: levanta la composición con un comando y sigue la
 > sección [«Contenedor»](#contenedor). El resto de este documento es el arranque y la
@@ -36,6 +39,7 @@ Prácticas entregadas sobre este repositorio:
 - [Contenedor](#contenedor)
 - [Notificaciones](#notificaciones)
 - [Reportes](#reportes)
+- [Auditoría](#auditoría)
 - [API externa](#api-externa)
 - [Pruebas](#pruebas)
 
@@ -116,7 +120,7 @@ END
 ### Paso 3 — Crear las tablas
 
 **Las migraciones se aplican solas al arrancar la API.** No hace falta ejecutar nada a
-mano: `Program.cs` aplica las migraciones de las seis piezas en cada arranque.
+mano: `Program.cs` aplica las migraciones de las siete piezas en cada arranque.
 
 Si prefieres aplicarlas desde la consola, o si la API no está corriendo:
 
@@ -248,6 +252,7 @@ src/
   Biblioteca.Permisos/        PIEZA 2 del Core. Solicitudes de permiso y permisos otorgados
   Biblioteca.Documentos/      PIEZA 3 del Core. Manejador de documentos (RF-DOC-*)
   Biblioteca.Notificaciones/  Motor de bandeja y preferencia de correo (RF-NOT-01..07)
+  Biblioteca.Auditoria/       PIEZA 6 del Core. Historial inmutable (RF-AUD-01..07)
   Biblioteca.Reportes/        Agregaciones por estado y por editorial (RF-REP-01..05)
   Biblioteca.Biblioteca/      MÓDULO DE NEGOCIO. Catálogo, socios, préstamos y sus relaciones
   Biblioteca.Api/             Host HTTP. Configuración, DI, migraciones, cliente de la API externa, siembra
@@ -264,6 +269,7 @@ tests/
   Biblioteca.Notificaciones.Tests/  Bandeja, doble canal y preferencia de correo (sin base)
   Biblioteca.Correo.Tests/      Cola, reclamación condicional, reintentos y estado fallido (sin base)
   Biblioteca.Reportes.Tests/    Agregaciones, ámbito del Estándar y períodos (sin base)
+  Biblioteca.Auditoria.Tests/   Eventos auditados, filtros e inmutabilidad (sin base)
   Biblioteca.Api.Tests/         Arranque real contra SQL Server y flujos de extremo a extremo
 
 docs/
@@ -1441,9 +1447,8 @@ credencial cerrada. Son las que vigilan el hilo de §6.10.
   asimetría es del enunciado, no un descuido, y no se inventa una regla que no está escrita. Si
   algún día se pide, es una comprobación en `CambiarRolAsync`, igual que la de
   autodesactivación.
-- **Auditoría de quién cambió el rol de quién y cuándo.** Es materia de la semana 14, pieza 6
-  (ver §8). El sitio es `ServicioDeAdministracion`, que ya recibe el `actorId` en desactivar y
-  donde habrá que añadirlo en los otros dos métodos.
+- ~~**Auditoría de quién cambió el rol de quién y cuándo.**~~ Ya no es exclusión: la
+  Asignación 4 la añadió en `ServicioDeAdministracion` y se comprueba en §6.25.
 
 ---
 
@@ -1540,6 +1545,27 @@ dotnet test tests/Biblioteca.Reportes.Tests
 6 pruebas con contextos InMemory (RD-12). Las respuestas son filas ya agregadas, sin
 identificadores de solicitud, préstamo ni socio (RF-REP-01, RF-REP-03, RF-REP-04).
 
+### 6.25 Historial de auditoría (RF-AUD-01..07)
+
+La Pieza 6 guarda quién actuó, qué acción, qué entidad y qué identificador, cuándo
+(UTC, con el `TimeProvider` inyectado), el valor anterior y el valor nuevo. Se auditan
+las tres resoluciones de solicitudes de permiso, la subida y eliminación de documentos,
+el cambio de rol, la desactivación y reactivación de usuarios, y el restablecimiento de
+contraseña propio y forzado. En este último caso queda registrado quién lo inició;
+**nunca** se guarda la contraseña ni el código de recuperación: los valores son JSON de
+claves explícitas construidas con `ValoresDeAuditoria`.
+
+```powershell
+dotnet test tests/Biblioteca.Auditoria.Tests
+```
+
+15 pruebas sin base ni SMTP: usan contextos InMemory, reloj falso y SMTP doblado. La
+consulta es `GET /auditoria?usuarioId=...&entidad=...&desde=...&hasta=...`, filtrable por
+usuario, entidad y rango de fechas. Sólo responde para un Administrador; un Estándar
+recibe `403` con `auditoria.accesoDenegado`. No existen endpoints de edición ni de
+borrado, y el DbContext rechaza cualquier `Modified` o `Deleted` con
+`auditoria.inmutable` (RF-AUD-06).
+
 ---
 
 ## 7. Dónde está cada cosa
@@ -1608,6 +1634,11 @@ identificadores de solicitud, préstamo ni socio (RF-REP-01, RF-REP-03, RF-REP-0
 | **RF-REP-02/03** — puntualidad por editorial, sin entidades | `PuntualidadPorEditorialAsync` + `GET /reportes/puntualidad-por-editorial` |
 | **RF-REP-04** — el Estándar ve sólo lo suyo | `ServicioDeReportes` (filtro por `usuarioId`, no en el controlador) |
 | **RF-REP-05** — dos períodos, mismos datos | Filtro `ResueltoEn` / `CreadaEn` + siembra de hace 40 y 5 días |
+| **RF-AUD-01** — siete datos por entrada | `RegistroAuditoria` + `EntradaAuditoria` (núcleo) |
+| **RF-AUD-02/03** — permisos y documentos | Hooks en `ServicioDeSolicitudes` y `ServicioDeDocumentos` |
+| **RF-AUD-04/05** — roles, estado y contraseñas | Hooks en `ServicioDeAdministracion` y `ServicioDeContrasenas`, sin secretos |
+| **RF-AUD-06** — historial inmutable | `AuditoriaDbContext` (rechaza `Modified`/`Deleted`) + `AuditoriasController` (sólo `GET`) |
+| **RF-AUD-07** — filtros y acceso Admin | `ServicioDeAuditoria.ConsultarAsync` + `GET /auditoria` |
 | **RF-NEG-03/04/05** — máquina de estados | `docs/maquina-de-estados.md` + `src/Biblioteca.Biblioteca/Prestamos/` |
 | RF-NEG-01 — las relaciones existen en el modelo de datos, no sólo en el diagrama | `BibliotecaDbContext.cs` + `tests/Biblioteca.Biblioteca.Tests/RelacionesDelModeloTests.cs` |
 | **RF-DOC-01..04** — subir, listar, descargar, eliminación lógica | `src/Biblioteca.Documentos/ServicioDeDocumentos.cs` + `DocumentosController.cs` (§6.22) |
@@ -1632,6 +1663,8 @@ identificadores de solicitud, préstamo ni socio (RF-REP-01, RF-REP-03, RF-REP-0
 | [`docs/diseno-de-componentes.md`](docs/diseno-de-componentes.md) | Mapa de componentes, reglas de dependencia, decisiones justificadas, qué NO incluye cada uno |
 | [`docs/maquina-de-estados.md`](docs/maquina-de-estados.md) | Estados, transiciones permitidas y prohibidas, diagrama |
 | [`docs/criterios-notificaciones-reportes.md`](docs/criterios-notificaciones-reportes.md) | Criterios de aceptación de la Práctica 5, escritos antes del código |
+| [`docs/bitacora-asignacion-4.md`](docs/bitacora-asignacion-4.md) | Bitácora de la Asignación 4: decisiones, errores del agente y correcciones |
+| [`docs/evidencia-asignacion-4.md`](docs/evidencia-asignacion-4.md) | Evidencia de build, pruebas y `/salud` de la Asignación 4 |
 | [`.env.example`](.env.example) | Todas las variables de entorno con valores de ejemplo que arrancan la composición. **Sin secretos reales**: la clave de la API externa va aparte. |
 | [`Dockerfile`](Dockerfile) / [`docker-compose.yml`](docker-compose.yml) | Imagen multi-etapa y composición de un comando (ver «Contenedor») |
 
@@ -1643,10 +1676,10 @@ Para que quede claro que es alcance, y no omisión:
 
 | Fuera de alcance | Cuándo entra |
 |---|---|
-| Auditoría persistente (RF-AUD-*) | Semana 14, pieza 6 |
-| Registros de auditoría de RF-CA-08, RF-CA-13 y RF-CA-20 | Semana 14, pieza 6 |
+| ~~Auditoría persistente (RF-AUD-*)~~ | Ya entregada en la Asignación 4 (§6.25) |
+| ~~Registros de auditoría de RF-CA-08, RF-CA-13 y RF-CA-20~~ | Ya entregados en la Asignación 4 (§6.25) |
 | Gestión de permisos **de documentos** (RF-CA-16 *del Core*, pieza 2 — no confundir con el enlace de un solo uso) | Semanas 6-8 |
-| Auditoría de las operaciones de documentos (RF-DOC-06) | Semana 14, pieza 6 |
+| ~~Auditoría de las operaciones de documentos (RF-DOC-06)~~ | Ya entregada en la Asignación 4 (§6.25) |
 
 ### Endpoints disponibles ahora
 
@@ -1690,6 +1723,7 @@ Para que quede claro que es alcance, y no omisión:
 | `POST` | `/notificaciones/correo/activar` | Credencial de sesión | Volver a encolar correo al usuario (RF-NOT-07) |
 | `GET` | `/reportes/solicitudes-por-estado?desde=…&hasta=…` | Credencial de sesión | Filas `{estado, total}`; el Estándar ve sólo las suyas (RF-REP-01, 04) |
 | `GET` | `/reportes/puntualidad-por-editorial?desde=…&hasta=…` | Credencial de sesión | Filas `{editorial, total, aTiempo, porcentajeATiempo}` (RF-REP-02..05) |
+| `GET` | `/auditoria?usuarioId=…&entidad=…&desde=…&hasta=…` | Credencial de sesión, rol Administrador | Historial inmutable filtrable; no hay endpoints de edición ni borrado (RF-AUD-06, 07) |
 
 Las tres acciones de registro, `POST /sesion/iniciar` y las tres de recuperación son públicas
 a propósito: todavía no hay identidad que exigir. Es el mismo tratamiento que recibe `/salud`
@@ -2158,7 +2192,7 @@ Con un solo comando se ejecuta toda la suite desde un clon limpio:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-asignacion-3.ps1
 ```
 
-Ese comando corre las ocho suites de pieza sin base ni red (RD-12) y, si el entorno tiene
+Ese comando corre las nueve suites de pieza sin base ni red (RD-12) y, si el entorno tiene
 `ConnectionStrings__Biblioteca` y `Correo__UrlBasePublica` con SQL accesible desde el host,
 añade `Biblioteca.Api.Tests`. Si no tiene esas variables, la omite con un aviso: la
 verificación de la aplicación real está documentada en el [contenedor](#contenedor) con
@@ -2181,8 +2215,9 @@ dotnet test tests/Biblioteca.Api.Tests
 | `Biblioteca.Notificaciones.Tests` | 8 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
 | `Biblioteca.Correo.Tests` | 9 | Cola, reclamación condicional, reintentos limitados y estado `Fallido` (RF-NOT-08..13, RD-12) |
 | `Biblioteca.Reportes.Tests` | 7 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
+| `Biblioteca.Auditoria.Tests` | 15 | Eventos RF-AUD-01..05 con reloj y correo doblados, consulta Admin/Estándar, filtros e inmutabilidad (RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **280** | |
+| **Total** | **295** | |
 
 ## Defectos
 

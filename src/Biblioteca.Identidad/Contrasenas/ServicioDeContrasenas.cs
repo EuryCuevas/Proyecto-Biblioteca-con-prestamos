@@ -3,6 +3,7 @@ using Biblioteca.Identidad.Entidades;
 using Biblioteca.Identidad.Password;
 using Biblioteca.Identidad.Persistencia;
 using Biblioteca.Identidad.Sesiones;
+using Biblioteca.Nucleo.Auditoria;
 using Biblioteca.Nucleo.Configuracion;
 using Biblioteca.Nucleo.Errores;
 using Biblioteca.Nucleo.Notificacion;
@@ -93,7 +94,8 @@ public interface IServicioDeContrasenas
     Task ForzarRestablecimientoAsync(
         Guid usuarioId,
         string urlBase,
-        CancellationToken cancelacion = default);
+        CancellationToken cancelacion = default,
+        Guid? actorId = null);
 
     /// <summary>
     /// Cambia la contraseña del usuario que hace la petición, indicando la actual
@@ -121,9 +123,13 @@ public sealed class ServicioDeContrasenas(
     IServicioDeSesiones sesiones,
     IEncolaCorreo encola,
     TimeProvider reloj,
-    IOptions<OpcionesCorreo> opciones) : IServicioDeContrasenas
+    IOptions<OpcionesCorreo> opciones,
+    IPublicaAuditoria? auditoria = null) : IServicioDeContrasenas
 {
     private readonly OpcionesCorreo _opciones = opciones.Value;
+
+    // Enganche de la pieza 6: ni la contraseña ni el código llegan al historial.
+    private readonly IPublicaAuditoria registrador = auditoria ?? AuditoriaNula.Instancia;
 
     public async Task IniciarRecuperacionAsync(
         string correo,
@@ -172,10 +178,31 @@ public sealed class ServicioDeContrasenas(
 
         var registro = await BuscarCodigoVigenteAsync(codigo, cancelacion, db);
 
-        registro.UsadoEn = reloj.GetUtcNow();
+        var ahora = reloj.GetUtcNow();
+        var passwordAnterior = registro.Usuario.PasswordCambiadoEn;
+        registro.UsadoEn = ahora;
 
         await SustituirContrasenaYCerrarSesionesAsync(
-            db, registro.Usuario, contrasenaNueva, "Recuperación de contraseña.", cancelacion);
+            db, registro.Usuario, contrasenaNueva, "Recuperación de contraseña.", ahora, cancelacion);
+
+        // RF-AUD-05: se registra quién lo inició y cuándo cambió la contraseña, nunca
+        // el código ni la contraseña en claro (ni su hash).
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            registro.Usuario.Id.ToString(),
+            VocabularioDeAuditoria.ContrasenaRestablecida,
+            VocabularioDeAuditoria.Usuario,
+            registro.Usuario.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Pares(
+                ("CodigoUsadoEn", "null"),
+                ("PasswordCambiadoEn", passwordAnterior?.ToString("O") ?? "null"),
+                ("IniciadoPor", "propietario")),
+            ValoresDeAuditoria.Pares(
+                ("CodigoUsadoEn", ahora.ToString("O")),
+                ("PasswordCambiadoEn", ahora.ToString("O")),
+                ("SesionesCerradas", true),
+                ("IniciadoPor", "propietario"))),
+            cancelacion);
     }
 
     /// <summary>
@@ -243,10 +270,9 @@ public sealed class ServicioDeContrasenas(
         Usuario usuario,
         string nuevaContrasena,
         string motivo,
+        DateTimeOffset ahora,
         CancellationToken cancelacion)
     {
-        var ahora = reloj.GetUtcNow();
-
         // RF-CA-11: la nueva se guarda con hash y la anterior deja de servir, porque
         // es lo único que se compara al iniciar sesión.
         usuario.PasswordHash = hasher.HashPassword(usuario, nuevaContrasena);
@@ -273,7 +299,8 @@ public sealed class ServicioDeContrasenas(
     public async Task ForzarRestablecimientoAsync(
         Guid usuarioId,
         string urlBase,
-        CancellationToken cancelacion = default)
+        CancellationToken cancelacion = default,
+        Guid? actorId = null)
     {
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
 
@@ -287,13 +314,35 @@ public sealed class ServicioDeContrasenas(
         // unica forma de que "la contrasena anterior deja de servir" sin dejar al
         // usuario con una contrasena inventada por el sistema que luego tendria que
         // cambiar (RF-CA-13).
+        var actor = actorId ?? usuarioId;
+        var ahora = reloj.GetUtcNow();
+        var passwordAnterior = usuario.PasswordCambiadoEn;
+
         await SustituirContrasenaYCerrarSesionesAsync(
-            db, usuario, GeneradorDeSecretos.NuevoToken(), "Restablecimiento forzado por un Administrador.", cancelacion);
+            db, usuario, GeneradorDeSecretos.NuevoToken(), "Restablecimiento forzado por un Administrador.", ahora, cancelacion);
 
         // El codigo se emite DESPUES de cerrar las sesiones. Si el encolado del correo
         // fallara, el usuario se quedaria sin poder entrar y sin saber por que, que es
         // el peor de los dos desordenes posibles.
         await EmitirCodigoAsync(db, usuario, urlBase, cancelacion);
+
+        // RF-AUD-05: el registro identifica al Administrador que lo inició. El código
+        // y la contraseña aleatoria no aparecen en el historial.
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            actor.ToString(),
+            VocabularioDeAuditoria.ContrasenaRestablecidaPorAdmin,
+            VocabularioDeAuditoria.Usuario,
+            usuario.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Pares(
+                ("PasswordCambiadoEn", passwordAnterior?.ToString("O") ?? "null"),
+                ("RestablecidoPor", actor.ToString())),
+            ValoresDeAuditoria.Pares(
+                ("PasswordCambiadoEn", ahora.ToString("O")),
+                ("RestablecidoPor", actor.ToString()),
+                ("SesionesCerradas", true),
+                ("CodigoEnviado", true))),
+            cancelacion);
     }
 
     public async Task CambiarPropiaAsync(
@@ -330,7 +379,7 @@ public sealed class ServicioDeContrasenas(
         }
 
         await SustituirContrasenaYCerrarSesionesAsync(
-            db, usuario, contrasenaNueva, "Cambio de contraseña por el usuario.", cancelacion);
+            db, usuario, contrasenaNueva, "Cambio de contraseña por el usuario.", reloj.GetUtcNow(), cancelacion);
     }
 
     /// <summary>
@@ -346,9 +395,17 @@ public sealed class ServicioDeContrasenas(
     {
         var ahora = reloj.GetUtcNow();
 
-        await db.CodigosRecuperacion
+        // Se materializan y se marcan una por una en vez de ExecuteUpdate: la regla es
+        // la misma, pero así el comportamiento también se puede comprobar con el
+        // proveedor en memoria de las pruebas (ExecuteUpdate es exclusivo de SQL).
+        var pendientes = await db.CodigosRecuperacion
             .Where(c => c.UsuarioId == usuario.Id && c.UsadoEn == null)
-            .ExecuteUpdateAsync(c => c.SetProperty(x => x.UsadoEn, ahora), cancelacion);
+            .ToListAsync(cancelacion);
+
+        foreach (var pendiente in pendientes)
+        {
+            pendiente.UsadoEn = ahora;
+        }
 
         var codigo = GeneradorDeSecretos.NuevoToken();
 

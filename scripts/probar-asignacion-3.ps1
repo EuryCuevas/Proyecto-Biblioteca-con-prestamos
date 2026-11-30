@@ -1,5 +1,7 @@
-# Asignación 3: un solo comando para toda la suite ejecutable desde un clon limpio.
-# Las ocho suites de pieza no necesitan base ni red (RD-12). Biblioteca.Api.Tests se
+# Un solo comando para toda la suite ejecutable desde un clon limpio.
+# El nombre del archivo se conserva para no romper el comando publicado; desde la
+# Asignación 4 incluye también la suite de auditoría.
+# Las nueve suites de pieza no necesitan base ni red (RD-12). Biblioteca.Api.Tests se
 # ejecuta sólo si el entorno ya tiene SQL accesible desde el host; si no, se omite con
 # un aviso explícito porque su ejecución en contenedor se documenta aparte en el README.
 
@@ -13,7 +15,8 @@ $proyectos = @(
     'Biblioteca.Biblioteca.Tests',
     'Biblioteca.Notificaciones.Tests',
     'Biblioteca.Correo.Tests',
-    'Biblioteca.Reportes.Tests'
+    'Biblioteca.Reportes.Tests',
+    'Biblioteca.Auditoria.Tests'
 )
 
 foreach ($proyecto in $proyectos) {

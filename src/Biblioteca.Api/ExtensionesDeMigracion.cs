@@ -1,3 +1,4 @@
+using Biblioteca.Auditoria.Persistencia;
 using Biblioteca.Biblioteca.Persistencia;
 using Biblioteca.Correo.Persistencia;
 using Biblioteca.Documentos;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Biblioteca.Api;
 
-/// <summary>Aplica las migraciones de las seis piezas al arrancar la API.</summary>
+/// <summary>Aplica las migraciones de las siete piezas al arrancar la API.</summary>
 public static class ExtensionesDeMigracion
 {
     public static async Task AplicarMigracionesAsync(IServiceProvider servicios)
@@ -35,5 +36,8 @@ public static class ExtensionesDeMigracion
 
         var notificaciones = servicio.ServiceProvider.GetRequiredService<NotificacionesDbContext>();
         await notificaciones.Database.MigrateAsync();
+
+        var auditoria = servicio.ServiceProvider.GetRequiredService<AuditoriaDbContext>();
+        await auditoria.Database.MigrateAsync();
     }
 }

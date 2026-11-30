@@ -129,7 +129,8 @@ public sealed class UsuariosController(
         [FromBody] SolicitudRestablecimientoAdmin peticion,
         CancellationToken cancelacion)
     {
-        await contrasenas.ForzarRestablecimientoAsync(peticion.UsuarioId, UrlBase(), cancelacion);
+        await contrasenas.ForzarRestablecimientoAsync(
+            peticion.UsuarioId, UrlBase(), cancelacion, UsuarioActual());
 
         return Accepted(new
         {
@@ -211,7 +212,10 @@ public sealed class UsuariosController(
         }
 
         var resultado = await administracion.CambiarRolAsync(
-            peticion.UsuarioId, nuevoRol, cancelacion);
+            peticion.UsuarioId,
+            nuevoRol,
+            cancelacion: cancelacion,
+            actorId: UsuarioActual());
 
         return Ok(resultado);
     }
@@ -263,7 +267,10 @@ public sealed class UsuariosController(
         [FromBody] SolicitudDeEstado peticion,
         CancellationToken cancelacion)
     {
-        var resultado = await administracion.ReactivarAsync(peticion.UsuarioId, cancelacion);
+        var resultado = await administracion.ReactivarAsync(
+            peticion.UsuarioId,
+            cancelacion: cancelacion,
+            actorId: UsuarioActual());
 
         return Ok(resultado);
     }

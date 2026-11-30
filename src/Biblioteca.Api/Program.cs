@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using Biblioteca.Auditoria;
+using Biblioteca.Auditoria.Persistencia;
 using Biblioteca.Api.Integraciones;
 using Biblioteca.Api.ManiojoDeErrores;
 using Biblioteca.Api.Seguridad;
@@ -81,6 +83,10 @@ builder.Services.AddDbContextFactory<DocumentosDbContext>(o => o.UseSqlServer(co
 
 // Pieza 4: notificaciones. Tablas propias, proveedor SQL Server sólo en el host (RD-01).
 builder.Services.AddDbContextFactory<NotificacionesDbContext>(o => o.UseSqlServer(conexion, sql =>
+    sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
+
+// Pieza 6: historial de auditoría. Tabla propia e inmutable desde la aplicación (RF-AUD-06).
+builder.Services.AddDbContextFactory<AuditoriaDbContext>(o => o.UseSqlServer(conexion, sql =>
     sql.MigrationsAssembly(typeof(Program).Assembly.FullName)));
 
 // Un único reloj para todo el sistema (RD-11). Inyectarlo hace que los plazos de
@@ -185,10 +191,14 @@ builder.Services.AddScoped<IPublicaNotificacion>(proveedor =>
 builder.Services.AddScoped<IServicioDeReportes, ServicioDeReportes>();
 
 // =============================================================================================
-// Auditoría: en la Práctica 1 no se persiste; se califica en la semana 14. El puerto ya
-// existe para que las piezas publiquen entradas sin acoplarse a la pieza 6.
+// Auditoría: la Pieza 6 sustituye al sumidero de la Práctica 1 en el mismo puerto. Las
+// piezas 1-3 siguen publicando sin conocer la persistencia (RF-AUD-01, RD-03).
 // =============================================================================================
-builder.Services.AddSingleton<IPublicaAuditoria, SumideroDeAuditoria>();
+builder.Services.AddScoped<ServicioDeAuditoria>();
+builder.Services.AddScoped<IPublicaAuditoria>(servicios
+    => servicios.GetRequiredService<ServicioDeAuditoria>());
+builder.Services.AddScoped<IServicioDeAuditoria>(servicios
+    => servicios.GetRequiredService<ServicioDeAuditoria>());
 
 // =============================================================================================
 // Autorización: la exigencia de rol vive ÚNICAMENTE en PoliticaDeOperaciones (RF-CA-05).

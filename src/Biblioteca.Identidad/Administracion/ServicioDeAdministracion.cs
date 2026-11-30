@@ -1,6 +1,7 @@
 using Biblioteca.Identidad.Entidades;
 using Biblioteca.Identidad.Persistencia;
 using Biblioteca.Identidad.Sesiones;
+using Biblioteca.Nucleo.Auditoria;
 using Biblioteca.Nucleo.Errores;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,7 +56,8 @@ public interface IServicioDeAdministracion
     Task<CambioDeRol> CambiarRolAsync(
         Guid usuarioId,
         Rol nuevoRol,
-        CancellationToken cancelacion = default);
+        CancellationToken cancelacion = default,
+        Guid? actorId = null);
 
     /// <summary>
     /// Desactiva una cuenta y le cierra las sesiones abiertas (RF-CA-20).
@@ -106,7 +108,8 @@ public interface IServicioDeAdministracion
     /// </exception>
     Task<CambioDeEstado> ReactivarAsync(
         Guid usuarioId,
-        CancellationToken cancelacion = default);
+        CancellationToken cancelacion = default,
+        Guid? actorId = null);
 }
 
 /// <summary>
@@ -158,8 +161,13 @@ public sealed record ResumenDeUsuario(
 
 public sealed class ServicioDeAdministracion(
     IDbContextFactory<IdentidadDbContext> fabrica,
-    IServicioDeSesiones sesiones) : IServicioDeAdministracion
+    IServicioDeSesiones sesiones,
+    IPublicaAuditoria? auditoria = null,
+    TimeProvider? proveedorDeTiempo = null) : IServicioDeAdministracion
 {
+    private readonly IPublicaAuditoria registrador = auditoria ?? AuditoriaNula.Instancia;
+    private readonly TimeProvider reloj = proveedorDeTiempo ?? TimeProvider.System;
+
     public async Task<IReadOnlyList<ResumenDeUsuario>> ListarAsync(
         CancellationToken cancelacion = default)
     {
@@ -185,7 +193,8 @@ public sealed class ServicioDeAdministracion(
     public async Task<CambioDeRol> CambiarRolAsync(
         Guid usuarioId,
         Rol nuevoRol,
-        CancellationToken cancelacion = default)
+        CancellationToken cancelacion = default,
+        Guid? actorId = null)
     {
         // Si el rol no es uno de los del enum, se rechaza como regla de negocio y no se
         // toca nada. El endpoint ya traduce el texto y ha comprobado que el nombre
@@ -230,6 +239,20 @@ public sealed class ServicioDeAdministracion(
             cancelacion);
 
         await db.SaveChangesAsync(cancelacion);
+
+        var ahora = reloj.GetUtcNow();
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            (actorId ?? usuarioId).ToString(),
+            VocabularioDeAuditoria.RolCambiado,
+            VocabularioDeAuditoria.Usuario,
+            usuario.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Par("Rol", anterior.ToString()),
+            ValoresDeAuditoria.Pares(
+                ("Rol", nuevoRol.ToString()),
+                ("CambiadoPor", (actorId ?? usuarioId).ToString()),
+                ("SesionesCerradas", cerradas))),
+            cancelacion);
 
         return new CambioDeRol(usuario.Id, anterior, nuevoRol, cerradas);
     }
@@ -280,12 +303,29 @@ public sealed class ServicioDeAdministracion(
 
         await db.SaveChangesAsync(cancelacion);
 
+        var ahora = reloj.GetUtcNow();
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            actorId.ToString(),
+            VocabularioDeAuditoria.UsuarioDesactivado,
+            VocabularioDeAuditoria.Usuario,
+            usuario.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Pares(
+                ("Activo", true),
+                ("DesactivadoPor", actorId.ToString())),
+            ValoresDeAuditoria.Pares(
+                ("Activo", false),
+                ("DesactivadoEn", ahora.ToString("O")),
+                ("SesionesCerradas", cerradas))),
+            cancelacion);
+
         return new CambioDeEstado(usuario.Id, false, cerradas);
     }
 
     public async Task<CambioDeEstado> ReactivarAsync(
         Guid usuarioId,
-        CancellationToken cancelacion = default)
+        CancellationToken cancelacion = default,
+        Guid? actorId = null)
     {
         await using var db = await fabrica.CreateDbContextAsync(cancelacion);
 
@@ -306,6 +346,20 @@ public sealed class ServicioDeAdministracion(
         // cosas distintas (RF-CA-19, RF-CA-20) y reactivar no promete la segunda; el
         // bloqueo se levanta solo a los quince minutos.
         await db.SaveChangesAsync(cancelacion);
+
+        var ahora = reloj.GetUtcNow();
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            (actorId ?? usuarioId).ToString(),
+            VocabularioDeAuditoria.UsuarioReactivado,
+            VocabularioDeAuditoria.Usuario,
+            usuario.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Par("Activo", false),
+            ValoresDeAuditoria.Pares(
+                ("Activo", true),
+                ("ReactivadoEn", ahora.ToString("O")),
+                ("ReactivadoPor", (actorId ?? usuarioId).ToString()))),
+            cancelacion);
 
         return new CambioDeEstado(usuario.Id, true, 0);
     }

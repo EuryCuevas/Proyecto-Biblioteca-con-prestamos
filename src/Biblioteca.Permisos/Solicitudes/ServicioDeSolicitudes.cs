@@ -1,3 +1,4 @@
+using Biblioteca.Nucleo.Auditoria;
 using Biblioteca.Nucleo.Errores;
 using Biblioteca.Nucleo.Notificacion;
 using Biblioteca.Permisos.Persistencia;
@@ -18,11 +19,15 @@ public sealed class ServicioDeSolicitudes(
     IDbContextFactory<PermisosDbContext> fabrica,
     IServicioDePermisos permisos,
     TimeProvider reloj,
-    IPublicaNotificacion? publicador = null) : IServicioDeSolicitudes
+    IPublicaNotificacion? publicador = null,
+    IPublicaAuditoria? auditoria = null) : IServicioDeSolicitudes
 {
     // Enganche de la pieza 4: por defecto un sumidero neutro, para que las
     // pruebas anteriores sigan construyendo el servicio sin notificaciones.
     private readonly IPublicaNotificacion notificador = publicador ?? SumideroDeNotificacion.Instancia;
+
+    // Enganche de la pieza 6: el Core publica sin conocer la persistencia (RD-03).
+    private readonly IPublicaAuditoria registrador = auditoria ?? AuditoriaNula.Instancia;
 
     public async Task<SolicitudPermiso> CrearAsync(Guid solicitanteId, string operacion, CancellationToken cancelacion = default)
     {
@@ -83,6 +88,20 @@ public sealed class ServicioDeSolicitudes(
         await permisos.OtorgarAsync(solicitud.SolicitanteId, solicitud.Operacion, solicitud.Id, ahora, cancelacion);
         await db.SaveChangesAsync(cancelacion);
 
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            adminId.ToString(),
+            VocabularioDeAuditoria.SolicitudAprobada,
+            VocabularioDeAuditoria.SolicitudPermiso,
+            solicitud.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Par("Estado", EstadoSolicitud.Pendiente.ToString()),
+            ValoresDeAuditoria.Pares(
+                ("Estado", EstadoSolicitud.Aprobada.ToString()),
+                ("Operacion", solicitud.Operacion),
+                ("ResueltoPor", adminId.ToString()),
+                ("ResueltoEn", ahora.ToString("O")))),
+            cancelacion);
+
         await notificador.PublicarAsync(
             new DatosDeNotificacion(
                 solicitud.SolicitanteId,
@@ -105,6 +124,21 @@ public sealed class ServicioDeSolicitudes(
         var ahora = reloj.GetUtcNow();
         solicitud.Rechazar(adminId, motivo, ahora);
         await db.SaveChangesAsync(cancelacion);
+
+        await registrador.PublicarAsync(new EntradaAuditoria(
+            adminId.ToString(),
+            VocabularioDeAuditoria.SolicitudRechazada,
+            VocabularioDeAuditoria.SolicitudPermiso,
+            solicitud.Id.ToString(),
+            ahora,
+            ValoresDeAuditoria.Par("Estado", EstadoSolicitud.Pendiente.ToString()),
+            ValoresDeAuditoria.Pares(
+                ("Estado", EstadoSolicitud.Rechazada.ToString()),
+                ("Operacion", solicitud.Operacion),
+                ("ResueltoPor", adminId.ToString()),
+                ("ResueltoEn", ahora.ToString("O")),
+                ("Motivo", solicitud.MotivoRechazo))),
+            cancelacion);
 
         await notificador.PublicarAsync(
             new DatosDeNotificacion(
