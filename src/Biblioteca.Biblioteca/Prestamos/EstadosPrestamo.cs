@@ -19,7 +19,6 @@ public static class EstadosPrestamo
     /// <summary>Estados de los que no sale ninguna transición (RF-NEG-05).</summary>
     public static readonly IReadOnlySet<EstadoPrestamo> Terminales = new HashSet<EstadoPrestamo>
     {
-        EstadoPrestamo.Devuelto,
         EstadoPrestamo.Rechazado,
         EstadoPrestamo.Perdido
     };
