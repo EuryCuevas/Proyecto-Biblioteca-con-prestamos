@@ -118,13 +118,6 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.Validacion("prestamo.socioNoExiste", "El socio no existe.");
         }
 
-        if (!socio.Activo)
-        {
-            throw ExcepcionDominio.ReglaDeNegocio(
-                "prestamo.socioInactivo",
-                "El socio está inactivo; el préstamo no puede aprobarse.");
-        }
-
         var vivos = await db.Prestamos.CountAsync(
             p => p.SocioId == socio.Id
                 && p.Id != prestamo.Id
