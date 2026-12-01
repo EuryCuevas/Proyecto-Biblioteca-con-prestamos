@@ -24,6 +24,7 @@ COPY src/Biblioteca.Permisos/Biblioteca.Permisos.csproj src/Biblioteca.Permisos/
 COPY src/Biblioteca.Documentos/Biblioteca.Documentos.csproj src/Biblioteca.Documentos/
 COPY src/Biblioteca.Notificaciones/Biblioteca.Notificaciones.csproj src/Biblioteca.Notificaciones/
 COPY src/Biblioteca.Reportes/Biblioteca.Reportes.csproj src/Biblioteca.Reportes/
+COPY src/Biblioteca.Auditoria/Biblioteca.Auditoria.csproj src/Biblioteca.Auditoria/
 COPY src/Biblioteca.Api/Biblioteca.Api.csproj src/Biblioteca.Api/
 COPY tools/Biblioteca.Correo.Enviador/Biblioteca.Correo.Enviador.csproj tools/Biblioteca.Correo.Enviador/
 RUN dotnet restore src/Biblioteca.Api/Biblioteca.Api.csproj
