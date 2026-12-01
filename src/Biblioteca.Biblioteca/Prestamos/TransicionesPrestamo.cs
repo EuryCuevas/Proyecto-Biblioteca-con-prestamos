@@ -55,7 +55,11 @@ public static class TransicionesPrestamo
 
         new(EstadoPrestamo.Activo, EstadoPrestamo.Perdido,
             EjecutorTransicion.Administrador,
-            "El Administrador declara el ejemplar extraviado, registra el motivo y calcula la multa de reposición.")
+            "El Administrador declara el ejemplar extraviado, registra el motivo y calcula la multa de reposición."),
+
+        new(EstadoPrestamo.Solicitado, EstadoPrestamo.Devuelto,
+            EjecutorTransicion.Administrador,
+            "Defecto plantado: se permite devolver un préstamo que aún no se entregó.")
     ];
 
     /// <summary>
