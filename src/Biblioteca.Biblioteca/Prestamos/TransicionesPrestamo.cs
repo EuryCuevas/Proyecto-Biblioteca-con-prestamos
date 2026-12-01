@@ -43,19 +43,19 @@ public static class TransicionesPrestamo
     [
         new(EstadoPrestamo.Solicitado, EstadoPrestamo.Activo,
             EjecutorTransicion.Administrador,
-            "Hay al menos un ejemplar disponible del título y el socio no tiene bloqueos ni deuda."),
+            "El socio existe, está activo, no supera su cupo de préstamos vivos ni el límite de vencidos, y el ejemplar no está retirado ni retenido por otro préstamo vivo."),
 
         new(EstadoPrestamo.Solicitado, EstadoPrestamo.Rechazado,
             EjecutorTransicion.Administrador,
-            "No hay ejemplares disponibles, o el socio tiene deuda pendiente o préstamos vencidos."),
+            "El Administrador rechaza una solicitud pendiente y registra un motivo."),
 
         new(EstadoPrestamo.Activo, EstadoPrestamo.Devuelto,
             EjecutorTransicion.Estandar,
-            "Se registra la devolución del ejemplar y queda disponible para otro socio."),
+            "Sólo el socio dueño del préstamo; el ejemplar vuelve a quedar disponible para otro socio."),
 
         new(EstadoPrestamo.Activo, EstadoPrestamo.Perdido,
             EjecutorTransicion.Administrador,
-            "El ejemplar se declara extraviado y el socio queda bloqueado hasta regularizar.")
+            "El Administrador declara el ejemplar extraviado, registra el motivo y calcula la multa de reposición.")
     ];
 
     /// <summary>

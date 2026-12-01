@@ -12,11 +12,16 @@ public sealed class ServicioDePrestamos(
     IDbContextFactory<BibliotecaDbContext> fabrica,
     IServicioDePermisos servicioDePermisos,
     IProveedorDeTasaDeCambio proveedorDeTasa,
-    IPublicaNotificacion? publicador = null) : IServicioDePrestamos
+    IPublicaNotificacion? publicador = null,
+    TimeProvider? reloj = null) : IServicioDePrestamos
 {
     // Enganche de la pieza 4: las pruebas anteriores siguen funcionando sin
     // configurar notificaciones; el host inyecta el motor real (RF-NOT-03).
     private readonly IPublicaNotificacion notificador = publicador ?? SumideroDeNotificacion.Instancia;
+
+    // Todo instante del negocio sale de este reloj, para poder sustituirlo en
+    // las pruebas y para que la fecha límite y la auditoría usen el mismo ahora.
+    private readonly TimeProvider reloj = reloj ?? TimeProvider.System;
 
     public async Task<Prestamo> SolicitarAsync(Guid socioId, Guid ejemplarId, CancellationToken cancelacion = default)
     {
@@ -28,10 +33,24 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.Validacion("prestamo.socioNoExiste", "El socio no existe.");
         }
 
+        if (!socio.Activo)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.socioInactivo",
+                "El socio está inactivo y no puede solicitar préstamos.");
+        }
+
         var ejemplar = await db.Ejemplares.FirstOrDefaultAsync(e => e.Id == ejemplarId, cancelacion);
         if (ejemplar is null)
         {
             throw ExcepcionDominio.Validacion("prestamo.ejemplarNoExiste", "El ejemplar no existe.");
+        }
+
+        if (ejemplar.Retirado)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar fue retirado del catálogo y no puede prestarse.");
         }
 
         // La disponibilidad se deriva de los préstamos vivos: no hay columna
@@ -56,7 +75,7 @@ public sealed class ServicioDePrestamos(
             SocioId = socioId,
             EjemplarId = ejemplarId,
             Estado = EstadosPrestamo.Inicial,
-            SolicitadoEn = DateTimeOffset.UtcNow
+            SolicitadoEn = reloj.GetUtcNow()
         };
 
         db.Prestamos.Add(prestamo);
@@ -88,9 +107,81 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.ReglaDeNegocio("prestamo.transicionProhibida", TransicionesPrestamo.MensajeDeRechazo(prestamo.Estado, EstadoPrestamo.Activo));
         }
 
+        // Condiciones explícitas de la transición Solicitado → Activo. No basta
+        // con que la arista exista: el socio debe estar activo, dentro de su cupo
+        // y sin préstamos vencidos, y la copia debe seguir siendo prestable y no
+        // estar retenida por otro préstamo vivo.
+        var ahora = reloj.GetUtcNow();
+        var socio = await db.Socios.FirstOrDefaultAsync(s => s.Id == prestamo.SocioId, cancelacion);
+        if (socio is null)
+        {
+            throw ExcepcionDominio.Validacion("prestamo.socioNoExiste", "El socio no existe.");
+        }
+
+        if (!socio.Activo)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.socioInactivo",
+                "El socio está inactivo; el préstamo no puede aprobarse.");
+        }
+
+        var vivos = await db.Prestamos.CountAsync(
+            p => p.SocioId == socio.Id
+                && p.Id != prestamo.Id
+                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo),
+            cancelacion);
+
+        if (vivos >= socio.LimitePrestamosSimultaneos)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.cupoAgotado",
+                "El socio alcanzó su límite de préstamos vivos; el préstamo no puede aprobarse.");
+        }
+
+        var vencidos = await db.Prestamos.CountAsync(
+            p => p.SocioId == socio.Id
+                && p.Id != prestamo.Id
+                && p.Estado == EstadoPrestamo.Activo
+                && p.FechaLimite != null
+                && p.FechaLimite < ahora,
+            cancelacion);
+
+        if (vencidos >= socio.LimitePrestamosVencidos)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.prestamosVencidos",
+                "El socio tiene préstamos vencidos; el préstamo no puede aprobarse.");
+        }
+
+        var ejemplar = await db.Ejemplares.FirstOrDefaultAsync(e => e.Id == prestamo.EjemplarId, cancelacion);
+        if (ejemplar is null)
+        {
+            throw ExcepcionDominio.Validacion("prestamo.ejemplarNoExiste", "El ejemplar no existe.");
+        }
+
+        if (ejemplar.Retirado)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar fue retirado del catálogo; el préstamo no puede aprobarse.");
+        }
+
+        var otroPrestamoVivo = await db.Prestamos.AnyAsync(
+            p => p.EjemplarId == prestamo.EjemplarId
+                && p.Id != prestamo.Id
+                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo),
+            cancelacion);
+
+        if (otroPrestamoVivo)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar está retenido por otro préstamo vivo; el préstamo no puede aprobarse.");
+        }
+
         prestamo.Estado = EstadoPrestamo.Activo;
-        prestamo.EntregadoEn = DateTimeOffset.UtcNow;
-        prestamo.FechaLimite = DateTimeOffset.UtcNow.AddDays(14);
+        prestamo.EntregadoEn = ahora;
+        prestamo.FechaLimite = ahora.AddDays(14);
         await db.SaveChangesAsync(cancelacion);
 
         await notificador.PublicarAsync(
@@ -131,7 +222,7 @@ public sealed class ServicioDePrestamos(
 
         prestamo.Estado = EstadoPrestamo.Rechazado;
         prestamo.Motivo = motivo.Trim();
-        prestamo.ResueltoEn = DateTimeOffset.UtcNow;
+        prestamo.ResueltoEn = reloj.GetUtcNow();
         await db.SaveChangesAsync(cancelacion);
         return prestamo;
     }
@@ -145,6 +236,15 @@ public sealed class ServicioDePrestamos(
             throw ExcepcionDominio.NoEncontrado("prestamo.noEncontrado", "El préstamo no existe.");
         }
 
+        // La tabla declara «Estándar (dueño)»: no basta con tener sesión, hay que
+        // ser el socio del préstamo. Se comprueba antes de tocar el estado.
+        if (prestamo.SocioId != usuarioId)
+        {
+            throw ExcepcionDominio.NoAutorizado(
+                "prestamo.noEsDueno",
+                "Sólo el socio dueño del préstamo puede devolverlo.");
+        }
+
         if (EstadosPrestamo.EsTerminal(prestamo.Estado))
         {
             throw ExcepcionDominio.ReglaDeNegocio("prestamo.transicionProhibida", TransicionesPrestamo.MensajeDeRechazo(prestamo.Estado, EstadoPrestamo.Devuelto));
@@ -156,7 +256,7 @@ public sealed class ServicioDePrestamos(
         }
 
         prestamo.Estado = EstadoPrestamo.Devuelto;
-        prestamo.ResueltoEn = DateTimeOffset.UtcNow;
+        prestamo.ResueltoEn = reloj.GetUtcNow();
         await db.SaveChangesAsync(cancelacion);
         return prestamo;
     }
@@ -182,8 +282,10 @@ public sealed class ServicioDePrestamos(
 
         if (string.IsNullOrWhiteSpace(motivo))
         {
-            throw ExcepcionDominio.Validacion("prestamo.motivoRequerido", "El motivo is obligatorio.");
+            throw ExcepcionDominio.Validacion("prestamo.motivoRequerido", "El motivo es obligatorio.");
         }
+
+        var ahora = reloj.GetUtcNow();
 
         // ---- La multa del préstamo perdido --------------------------------
         // El costo de reposición del ejemplar, en USD, convertido a pesos con la
@@ -215,36 +317,51 @@ public sealed class ServicioDePrestamos(
 
         prestamo.Estado = EstadoPrestamo.Perdido;
         prestamo.Motivo = motivo.Trim();
-        prestamo.ResueltoEn = DateTimeOffset.UtcNow;
+        prestamo.ResueltoEn = ahora;
         prestamo.MultaUsd = costoUsd.Value;
         prestamo.TasaUsada = tasa.Valor;
         prestamo.MultaDop = Math.Round(costoUsd.Value * tasa.Valor, 2);
-        prestamo.MultaCalculadaEn = DateTimeOffset.UtcNow;
+        prestamo.MultaCalculadaEn = ahora;
         await db.SaveChangesAsync(cancelacion);
         return prestamo;
     }
 
     public async Task<Prestamo> SolicitarEspecialAsync(Guid socioId, Guid ejemplarId, CancellationToken cancelacion = default)
     {
-        var db = fabrica.CreateDbContext();
+        await using var db = await fabrica.CreateDbContextAsync(cancelacion);
 
-        var socio = db.Socios.FirstOrDefault(s => s.Id == socioId);
+        var socio = await db.Socios.FirstOrDefaultAsync(s => s.Id == socioId, cancelacion);
         if (socio is null)
         {
             throw ExcepcionDominio.Validacion("prestamo.socioNoExiste", "El socio no existe.");
         }
 
-        var ejemplar = db.Ejemplares.FirstOrDefault(e => e.Id == ejemplarId);
+        if (!socio.Activo)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.socioInactivo",
+                "El socio está inactivo y no puede solicitar préstamos.");
+        }
+
+        var ejemplar = await db.Ejemplares.FirstOrDefaultAsync(e => e.Id == ejemplarId, cancelacion);
         if (ejemplar is null)
         {
             throw ExcepcionDominio.Validacion("prestamo.ejemplarNoExiste", "El ejemplar no existe.");
         }
 
+        if (ejemplar.Retirado)
+        {
+            throw ExcepcionDominio.ReglaDeNegocio(
+                "prestamo.ejemplarNoDisponible",
+                "El ejemplar fue retirado del catálogo y no puede prestarse.");
+        }
+
         // Misma regla que SolicitarAsync: la disponibilidad se deriva de los
         // préstamos vivos y el rechazo es controlado (RD-07), no un error de base.
-        var enUso = db.Prestamos.Any(
+        var enUso = await db.Prestamos.AnyAsync(
             p => p.EjemplarId == ejemplarId
-                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo));
+                && (p.Estado == EstadoPrestamo.Solicitado || p.Estado == EstadoPrestamo.Activo),
+            cancelacion);
 
         if (enUso)
         {
@@ -254,7 +371,7 @@ public sealed class ServicioDePrestamos(
         }
 
         // Operación que requiere un permiso concedido por Gestión de Permisos
-        var operaciones = servicioDePermisos.OperacionesDeAsync(socioId, cancelacion).GetAwaiter().GetResult();
+        var operaciones = await servicioDePermisos.OperacionesDeAsync(socioId, cancelacion);
         if (!operaciones.Contains("prestamos.especial"))
         {
             throw ExcepcionDominio.ReglaDeNegocio("prestamo.permisoRequerido", "Se requiere permiso aprobado para solicitar préstamo especial.");
@@ -266,11 +383,11 @@ public sealed class ServicioDePrestamos(
             SocioId = socioId,
             EjemplarId = ejemplarId,
             Estado = EstadosPrestamo.Inicial,
-            SolicitadoEn = DateTimeOffset.UtcNow
+            SolicitadoEn = reloj.GetUtcNow()
         };
 
         db.Prestamos.Add(prestamo);
-        db.SaveChanges();
+        await db.SaveChangesAsync(cancelacion);
         return prestamo;
     }
 }
