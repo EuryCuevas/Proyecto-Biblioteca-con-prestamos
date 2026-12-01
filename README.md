@@ -313,7 +313,8 @@ que el puerto de auditoría `IPublicaAuditoria`. Referenciar `Biblioteca.Correo`
 | Qué quiero | Comando |
 |---|---|
 | Compilar todo | `dotnet build Biblioteca.sln` |
-| Ejecutar todas las pruebas | `dotnet test Biblioteca.sln` |
+| Ejecutar todas las suites de pieza | `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-asignacion-3.ps1` |
+| Ejecutar una suite (siempre una ruta) | `dotnet test tests/Biblioteca.Biblioteca.Tests` |
 | Ejecutar sólo las de Identidad | `dotnet test tests/Biblioteca.Identidad.Tests` |
 | Ejecutar sólo las de la máquina de estados | `dotnet test tests/Biblioteca.Biblioteca.Tests` |
 | Arrancar la API | `dotnet run --project src/Biblioteca.Api` |
@@ -1119,6 +1120,166 @@ nombre de tabla y sin la cadena de conexión. Sólo el mensaje del dominio.
 - **Protección**: operaciones expuestas en `src/Biblioteca.Api/Controllers/PrestamosController.cs` con `[RequiereOperacion(...)]` y declaradas en `Biblioteca.Identidad/Operaciones.cs` y `PoliticaDeOperaciones.cs` (RF-NEG-06).
 - **Independencia**: la máquina de negocios no depende de los estados de Gestión de Permisos (RF-NEG-09).
 - **Integración real**: `tests/Biblioteca.Biblioteca.Tests/IntegracionPrestamosPermisosTests.cs` usa componentes reales de Permisos y Negocio, verifica rechazo sin permiso y permiso tras aprobación.
+
+#### 6.19.0 Preparar un socio y un ejemplar (no hay endpoints de catálogo)
+
+El negocio **no tiene endpoints para crear socios ni ejemplares**: es deliberado, porque el
+catálogo y la inscripción no forman parte de las cinco funcionalidades de la Práctica 3. Hay
+dos caminos reproducibles:
+
+**En el contenedor (recomendado para la revisión):** al arrancar con la base vacía, la siembra
+crea el Administrador, el socio de demostración y el catálogo mínimo. No hay que insertar nada:
+
+```powershell
+copy .env.example .env
+docker compose up -d --build
+$api = "http://localhost:8080"
+$admin = Invoke-RestMethod "$api/sesion/iniciar" -Method Post -ContentType "application/json" `
+    -Body (@{ correo = "admin@biblioteca.local"; contrasena = "Admin2026" } | ConvertTo-Json)
+$socio = Invoke-RestMethod "$api/sesion/iniciar" -Method Post -ContentType "application/json" `
+    -Body (@{ correo = "demo@biblioteca.local"; contrasena = "Demo2026" } | ConvertTo-Json)
+$socioId = $socio.usuario.id
+$ejemplar1 = "22222222-2222-2222-2222-222222222222"   # DEMO-1
+$ejemplar2 = "33333333-3333-3333-3333-333333333333"   # DEMO-2
+```
+
+Los dos usuarios sembrados también son socios; por eso `$socio.usuario.id` sirve como
+`SocioId` en las peticiones. Los ejemplares `DEMO-1` y `DEMO-2` pertenecen al recurso
+*Clean Code*, con costo de reposición de 45 USD.
+
+**En local (SQL Server accesible desde SSMS):** registra y activa primero el usuario, y después
+crea el socio con **el mismo `Id` que el usuario**. El controlador usa el identificador de la
+sesión como identificador de socio, así que `Socio.Id` y `Usuario.Id` deben coincidir para que
+las operaciones encuentren al socio:
+
+```sql
+-- Ejecutar una vez sobre la base Biblioteca.
+DECLARE @usuario uniqueidentifier = (SELECT Id FROM Usuario WHERE Correo = 'beto@example.com');
+DECLARE @recurso uniqueidentifier = NEWID();
+DECLARE @ejemplar uniqueidentifier = NEWID();
+
+INSERT INTO Socio
+    (Id, UsuarioId, NumeroSocio, AltaEn, Activo, LimitePrestamosSimultaneos, LimitePrestamosVencidos)
+VALUES
+    (@usuario, @usuario, 'SOC-0001', SYSDATETIMEOFFSET(), 1, 3, 2);
+
+INSERT INTO Recurso
+    (Id, Titulo, Autor, Isbn, Editorial, AnioPublicacion, Genero, Activo, CostoReposicionUsd)
+VALUES
+    (@recurso, 'Clean Code', 'Robert C. Martin', NULL, 'Prentice Hall', 2008, 'Ingeniería', 1, 45.00);
+
+INSERT INTO Ejemplar (Id, RecursoId, Codigo, IngresadoEn, Retirado)
+VALUES (@ejemplar, @recurso, 'EJ-0001', SYSDATETIMEOFFSET(), 0);
+
+SELECT @usuario AS socioId, @recurso AS recursoId, @ejemplar AS ejemplarId;
+```
+
+Si usas `dotnet run`, sustituye `$api` por la dirección local (`http://localhost:5XXX` según
+`launchSettings.json`). En el contenedor el único puerto es el `8080`.
+
+#### 6.19.1 Recorrido de las cinco funcionalidades y de la integración con permisos
+
+Con las sesiones del paso anterior, cada operación se provoca así. Las operaciones exitosas
+devuelven un `RespuestaPrestamo` plano —sin las navegaciones `Socio`/`Ejemplar`—, así que no
+hay ciclo JSON y la respuesta es `201`/`200`, no `500`.
+
+```powershell
+$cabeceraSocio = @{ Authorization = "Bearer $($socio.token)" }
+$cabeceraAdmin = @{ Authorization = "Bearer $($admin.token)" }
+
+# 1) Solicitar: nace en Solicitado. La respuesta debe ser 201, no 500.
+$respuesta = Invoke-WebRequest "$api/prestamos/solicitar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ ejemplarId = $ejemplar1 } | ConvertTo-Json)
+$respuesta.StatusCode                       # 201
+$prestamo = $respuesta.Content | ConvertFrom-Json
+$prestamo | Select-Object id, socioId, ejemplarId, estado   # estado: Solicitado
+
+# 2) Aprobar: el Administrador lo pasa a Activo y fija la fecha límite.
+$prestamo = Invoke-RestMethod "$api/prestamos/aprobar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $prestamo.id } | ConvertTo-Json)
+$prestamo | Select-Object estado, entregadoEn, fechaLimite   # Activo
+
+# 3) Devolver: sólo el socio dueño. El estado queda Devuelto.
+$prestamo = Invoke-RestMethod "$api/prestamos/devolver" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ id = $prestamo.id } | ConvertTo-Json)
+$prestamo.estado                            # Devuelto
+
+# 4) Transición prohibida: devolver otra vez Devuelto -> Devuelto no está permitido.
+$rechazo = Invoke-WebRequest "$api/prestamos/devolver" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ id = $prestamo.id } | ConvertTo-Json) -SkipHttpErrorCheck
+$rechazo.StatusCode                         # 422
+($rechazo.Content | ConvertFrom-Json).codigo # prestamo.transicionProhibida
+
+# 5) Rechazar: usa el segundo ejemplar para no mezclarlo con el anterior.
+$otro = Invoke-RestMethod "$api/prestamos/solicitar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ ejemplarId = $ejemplar2 } | ConvertTo-Json)
+$otro = Invoke-RestMethod "$api/prestamos/rechazar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $otro.id; motivo = "No procede" } | ConvertTo-Json)
+$otro | Select-Object estado, motivo         # Rechazado, No procede
+
+# 6) Declarar perdido: se vuelve a pedir el DEMO-2, se aprueba y se declara perdido.
+#    Con una clave válida de tasas devuelve 200 y la multa; sin ella devuelve 422
+#    prestamo.tasaNoDisponible y el préstamo sigue Activo.
+$perdido = Invoke-RestMethod "$api/prestamos/solicitar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ ejemplarId = $ejemplar2 } | ConvertTo-Json)
+$perdido = Invoke-RestMethod "$api/prestamos/aprobar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $perdido.id } | ConvertTo-Json)
+$perdido = Invoke-RestMethod "$api/prestamos/declarar-perdido" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $perdido.id; motivo = "Lo perdí" } | ConvertTo-Json)
+$perdido | Select-Object estado, multaUsd, tasaUsada, multaDop   # Perdido + multa congelada
+```
+
+**Solicitar especial:** primero se comprueba que sin permiso se rechaza; después se crea y
+aprueba una solicitud real de `prestamos.especial` y se repite. El rechazo no crea préstamo,
+así que el ejemplar sigue libre:
+
+```powershell
+# Sin permiso: 422 prestamo.permisoRequerido.
+$sinPermiso = Invoke-WebRequest "$api/prestamos/solicitar-especial" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ ejemplarId = $ejemplar1 } | ConvertTo-Json) -SkipHttpErrorCheck
+$sinPermiso.StatusCode                      # 422
+($sinPermiso.Content | ConvertFrom-Json).codigo # prestamo.permisoRequerido
+
+# Crear y aprobar la solicitud de permiso con Gestión de Permisos.
+$solicitud = Invoke-RestMethod "$api/solicitudes" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ operacion = "prestamos.especial" } | ConvertTo-Json)
+$solicitud.estado                           # Pendiente
+Invoke-RestMethod "$api/solicitudes/aprobar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ solicitudId = $solicitud.id } | ConvertTo-Json) | Out-Null
+
+# Ahora sí: 201 y el préstamo nace Solicitado.
+$especial = Invoke-RestMethod "$api/prestamos/solicitar-especial" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ ejemplarId = $ejemplar1 } | ConvertTo-Json)
+$especial.estado                            # Solicitado
+```
+
+**El dueño de la devolución:** con el préstamo especial ya aprobado, un Administrador que no
+es el socio recibe `403`; el socio dueño sí puede devolverlo:
+
+```powershell
+$especial = Invoke-RestMethod "$api/prestamos/aprobar" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $especial.id } | ConvertTo-Json)
+
+$ajeno = Invoke-WebRequest "$api/prestamos/devolver" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraAdmin -Body (@{ id = $especial.id } | ConvertTo-Json) -SkipHttpErrorCheck
+$ajeno.StatusCode                           # 403
+($ajeno.Content | ConvertFrom-Json).codigo  # prestamo.noEsDueno
+
+(Invoke-RestMethod "$api/prestamos/devolver" -Method Post -ContentType "application/json" `
+    -Headers $cabeceraSocio -Body (@{ id = $especial.id } | ConvertTo-Json)).estado  # Devuelto
+```
+
+En local, el estado persistido se comprueba sin confiar en la respuesta:
+
+```sql
+SELECT Estado, Motivo, EntregadoEn, ResueltoEn
+FROM Prestamo
+WHERE Id = '<id>';
+```
+
+Las pruebas de la máquina llaman a la operación real y releen el estado desde un contexto
+nuevo; por eso detectan tanto una transición prohibida que se ejecuta como una condición de
+negocio que se omite.
 
 #### 6.19a La multa del préstamo perdido usa una API externa
 
@@ -2184,9 +2345,23 @@ siguen respondiendo. Es la respuesta real que produce el proyecto sin clave.
 ## Pruebas
 
 Las suites de las piezas corren desde un clon limpio **sin base de datos** (RD-12), una por
-invocación:
+invocación. `dotnet test` recibe **una sola** ruta de proyecto: pasarle dos rutas a la vez
+falla con `MSB1008` y no ejecuta nada. Cada suite se lanza por separado:
 
-Con un solo comando se ejecuta toda la suite desde un clon limpio:
+```powershell
+dotnet test tests/Biblioteca.Nucleo.Tests
+dotnet test tests/Biblioteca.Identidad.Tests
+dotnet test tests/Biblioteca.Permisos.Tests
+dotnet test tests/Biblioteca.Documentos.Tests
+dotnet test tests/Biblioteca.Biblioteca.Tests
+dotnet test tests/Biblioteca.Notificaciones.Tests
+dotnet test tests/Biblioteca.Correo.Tests
+dotnet test tests/Biblioteca.Reportes.Tests
+dotnet test tests/Biblioteca.Auditoria.Tests
+```
+
+Si quieres ejecutar todas las suites de pieza con un solo comando, usa el script, que las
+recorre una por una:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\probar-asignacion-3.ps1
@@ -2211,13 +2386,13 @@ dotnet test tests/Biblioteca.Api.Tests
 | `Biblioteca.Identidad.Tests` | 45 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
 | `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
 | `Biblioteca.Documentos.Tests` | 18 | Manejador de documentos (RF-DOC-01..04): subir, listar sin ajenos, descargar dueño/Administrador, eliminación lógica, límite de tamaño (RD-07, RD-12) |
-| `Biblioteca.Biblioteca.Tests` | 53 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones en un solo punto (RD-04), rechazo controlado (RD-07), 5 funcionalidades del negocio, ejemplar ya prestado se rechaza controlado, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
+| `Biblioteca.Biblioteca.Tests` | 56 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones prohibidas ejercitando la operación real y releyendo el estado persistido, condiciones de aprobación (socio activo, cupo, vencidos, ejemplar), dueño de la devolución, rechazo controlado (RD-07), 5 funcionalidades del negocio, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
 | `Biblioteca.Notificaciones.Tests` | 8 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
 | `Biblioteca.Correo.Tests` | 9 | Cola, reclamación condicional, reintentos limitados y estado `Fallido` (RF-NOT-08..13, RD-12) |
 | `Biblioteca.Reportes.Tests` | 7 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
 | `Biblioteca.Auditoria.Tests` | 15 | Eventos RF-AUD-01..05 con reloj y correo doblados, consulta Admin/Estándar, filtros e inmutabilidad (RD-12) |
 | `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **295** | |
+| **Total** | **298** | |
 
 ## Defectos
 
@@ -2236,7 +2411,7 @@ dotnet test tests/Biblioteca.Api.Tests
 
 | Defecto | Prueba que lo detecta | Comportamiento que comprueba |
 |---|---|---|
-| 1 | `RF_NEG_04_Prohibida_Solicitado_a_Devuelto_se_rechaza_y_estado_no_cambia` | `Solicitado → Devuelto` está en prohibidas; si se agrega a `Permitidas` en `TransicionesPrestamo`, la transición pasa a permitirse. |
-| 2 | `RF_NEG_05_Desde_estado_terminal_no_se_puede_salir_Devuelto` | Desde `Devuelto` no se puede salir; si se agrega una transición que parta del terminal, deja de ser terminal. |
-| 3 | `RD_07_Intentar_transicion_prohibida_desde_servicio_rechaza_y_no_cambia_estado` / validación de tabla | `Solicitado → Activo` requiere validación en punto único; si se elimina la verificación, se ejecuta sin cumplir condición. |
-| 4 | `Integracion_SolicitarEspecial_rechazado_sin_permiso_y_permitido_tras_aprobar_solicitud` | `SolicitarEspecial` depende de permiso aprobado por Gestión de Permisos; si se elimina la consulta, se permite sin aprobación. |
+| 1 | `RF_NEG_04_Prohibida_Solicitado_a_Devuelto_se_rechaza_y_estado_persistido_no_cambia` | `Solicitado → Devuelto` está en prohibidas; si se agrega a `Permitidas` en `TransicionesPrestamo`, la transición pasa a permitirse y la prueba deja de ver el rechazo. |
+| 2 | `RF_NEG_05_Desde_estado_terminal_no_sale_ninguna_transicion` | Desde `Devuelto` no se puede salir; si se elimina `Devuelto` de `EstadosPrestamo.Terminales`, la prueba detecta que el estado dejó de ser terminal. |
+| 3 | `RF_NEG_04_Aprobar_rechaza_socio_inactivo_y_no_cambia_el_estado` / `RF_NEG_04_Aprobar_rechaza_cupo_agotado_y_no_cambia_el_estado` | `Solicitado → Activo` exige socio activo y cupo; si se elimina esa verificación en `ServicioDePrestamos.AprobarAsync`, el préstamo se aprueba sin cumplir la condición. |
+| 4 | `Integracion_SolicitarEspecial_rechazado_sin_permiso_y_permitido_tras_aprobar_solicitud` | `SolicitarEspecial` depende de permiso aprobado por Gestión de Permisos; si se elimina la consulta a `IServicioDePermisos`, se permite sin aprobación y la primera cara de la prueba falla. |
