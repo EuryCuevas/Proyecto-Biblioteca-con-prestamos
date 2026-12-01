@@ -370,13 +370,6 @@ public sealed class ServicioDePrestamos(
                 "El ejemplar ya tiene un préstamo vivo: no se puede pedir hasta que se devuelva o se resuelva.");
         }
 
-        // Operación que requiere un permiso concedido por Gestión de Permisos
-        var operaciones = await servicioDePermisos.OperacionesDeAsync(socioId, cancelacion);
-        if (!operaciones.Contains("prestamos.especial"))
-        {
-            throw ExcepcionDominio.ReglaDeNegocio("prestamo.permisoRequerido", "Se requiere permiso aprobado para solicitar préstamo especial.");
-        }
-
         var prestamo = new Prestamo
         {
             Id = Guid.NewGuid(),
