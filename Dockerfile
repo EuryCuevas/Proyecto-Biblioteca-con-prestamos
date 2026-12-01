@@ -1,3 +1,13 @@
+# Frontend --------------------------------------------------------------------------
+# El build del cliente viaja dentro de la misma imagen y se sirve desde wwwroot en
+# el 8080. Así la entrega no abre un segundo puerto ni necesita CORS.
+FROM node:24-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 # Compilación -----------------------------------------------------------------------
 # La imagen de SDK compila y publica; la de runtime sólo ejecuta. Así la imagen
 # final no arrastra SDKs ni código fuente, y es más pequeña y con menos superficie.
@@ -45,6 +55,7 @@ RUN mkdir -p /var/biblioteca/documentos && chown -R app:app /var/biblioteca
 
 COPY --from=compilacion /app .
 COPY --from=compilacion /app/enviador ./enviador
+COPY --from=frontend /frontend/dist ./wwwroot
 
 # El proceso corre sin privilegios de root y escucha en 8080: el único puerto que
 # la composición publica.

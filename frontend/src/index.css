@@ -1,0 +1,145 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Segoe UI', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', ui-serif, serif;
+}
+
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --bosque: #16302d;
+  --bosque-suave: #234743;
+  --papel: #f5f1e8;
+  --tinta: #1e2a28;
+  --ambar: #c98745;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  background: var(--papel);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  color: var(--tinta);
+  background-color: var(--papel);
+  background-image:
+    radial-gradient(circle at 8% 4%, rgba(201, 135, 69, 0.1), transparent 28rem),
+    radial-gradient(circle at 92% 0%, rgba(22, 48, 45, 0.08), transparent 32rem);
+  background-attachment: fixed;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: #d9b27f;
+  color: #16302d;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c8c0b1 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #c8c0b1;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+@layer components {
+  .tarjeta {
+    @apply rounded-2xl border border-stone-200/80 bg-white/90 shadow-[0_1px_2px_rgba(22,48,45,0.04),0_12px_32px_-24px_rgba(22,48,45,0.35)] backdrop-blur;
+  }
+
+  .titulo-pagina {
+    @apply font-serif text-3xl leading-tight tracking-tight text-[#16302d] sm:text-4xl;
+  }
+
+  .subtitulo-pagina {
+    @apply mt-2 max-w-3xl text-sm leading-6 text-stone-600 sm:text-base;
+  }
+
+  .etiqueta {
+    @apply text-[0.68rem] font-bold uppercase tracking-[0.16em] text-stone-500;
+  }
+
+  .tabla-biblioteca {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .tabla-biblioteca th {
+    @apply border-b border-stone-200 px-4 py-3 text-[0.68rem] font-bold uppercase tracking-[0.12em] text-stone-500;
+  }
+
+  .tabla-biblioteca td {
+    @apply border-b border-stone-100 px-4 py-3 align-middle text-stone-700;
+  }
+
+  .tabla-biblioteca tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .tabla-biblioteca tbody tr {
+    @apply transition-colors hover:bg-stone-50/80;
+  }
+
+  .enlace {
+    @apply font-semibold text-[#2d6a62] underline decoration-[#2d6a62]/30 underline-offset-4 transition hover:decoration-[#2d6a62];
+  }
+
+  .animar-entrada {
+    animation: entrada 320ms ease-out both;
+  }
+}
+
+@keyframes entrada {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.girando {
+  animation: girar 900ms linear infinite;
+}

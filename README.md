@@ -19,8 +19,9 @@ Prácticas entregadas sobre este repositorio:
    consulta reservada al Administrador y trazabilidad de permisos, documentos, roles y
    contraseñas.
 
-> Para revisar el proyecto rápido: levanta la composición con un comando y sigue la
-> sección [«Contenedor»](#contenedor). El resto de este documento es el arranque y la
+> Para revisar el proyecto rápido: levanta la composición con un comando, abre
+> `http://localhost:8080` y sigue la sección [«Contenedor»](#contenedor). La API sirve el
+> cliente web en ese mismo puerto. El resto de este documento es el arranque y la
 > verificación local, pieza por pieza.
 
 ---
@@ -36,6 +37,7 @@ Prácticas entregadas sobre este repositorio:
 7. [Dónde está cada cosa](#7-dónde-está-cada-cosa)
 8. [Qué NO incluye esta práctica](#8-qué-no-incluye-esta-práctica)
 
+- [Frontend](#frontend)
 - [Contenedor](#contenedor)
 - [Notificaciones](#notificaciones)
 - [Reportes](#reportes)
@@ -257,6 +259,11 @@ src/
   Biblioteca.Biblioteca/      MÓDULO DE NEGOCIO. Catálogo, socios, préstamos y sus relaciones
   Biblioteca.Api/             Host HTTP. Configuración, DI, migraciones, cliente de la API externa, siembra
 
+frontend/                     Cliente React + Vite + TypeScript; en producción viaja en wwwroot
+  src/api/                    Cliente HTTP, tipos y servicios de la API
+  src/paginas/                Pantallas de autenticación, catálogo, préstamos, permisos y administración
+  src/componentes/            Layout, protección de rutas y marco público
+
 tools/
   Biblioteca.Correo.Enviador/ Proceso independiente que envía los correos encolados
 
@@ -318,6 +325,10 @@ que el puerto de auditoría `IPublicaAuditoria`. Referenciar `Biblioteca.Correo`
 | Ejecutar sólo las de Identidad | `dotnet test tests/Biblioteca.Identidad.Tests` |
 | Ejecutar sólo las de la máquina de estados | `dotnet test tests/Biblioteca.Biblioteca.Tests` |
 | Arrancar la API | `dotnet run --project src/Biblioteca.Api` |
+| Instalar el frontend | `npm ci --prefix frontend` |
+| Arrancar el frontend en desarrollo | `npm run dev --prefix frontend` |
+| Compilar el frontend | `npm run build --prefix frontend` |
+| Revisar el frontend con el linter | `npm run lint --prefix frontend` |
 | Enviar los correos pendientes (local) | `dotnet run --project tools/Biblioteca.Correo.Enviador` |
 | Enviar los correos pendientes (contenedor) | `docker compose --profile correo run --rm enviador` |
 | Crear una migración nueva | Ver más abajo |
@@ -1848,6 +1859,7 @@ borrado, y el DbContext rechaza cualquier `Modified` o `Deleted` con
 | [`docs/evidencia-asignacion-4.md`](docs/evidencia-asignacion-4.md) | Evidencia de build, pruebas y `/salud` de la Asignación 4 |
 | [`.env.example`](.env.example) | Todas las variables de entorno con valores de ejemplo que arrancan la composición. **Sin secretos reales**: la clave de la API externa va aparte. |
 | [`Dockerfile`](Dockerfile) / [`docker-compose.yml`](docker-compose.yml) | Imagen multi-etapa y composición de un comando (ver «Contenedor») |
+| [`frontend/`](frontend/) | Cliente React que consume la API real; el `Dockerfile` compila su build y lo copia a `wwwroot` (ver «Frontend») |
 
 ---
 
@@ -1925,6 +1937,85 @@ primer Administrador se **siembra al arrancar** (sólo con la base vacía) desde
 [`SiembraInicial.cs`](src/Biblioteca.Api/SiembraInicial.cs) y la sección
 [«Contenedor»](#contenedor). En local, sin siembra, se nombra una vez sobre la base (§6.20) y
 a partir de ahí se usa `POST /usuarios/cambiar-rol`.
+
+---
+
+## Frontend
+
+El cliente web vive en [`frontend/`](frontend/) y consume la **API real**, no datos de
+demostración. Está hecho con **React 19**, **Vite**, **TypeScript**, **TanStack Query**,
+**React Router**, **React Hook Form + Zod** y **Tailwind CSS**. Usa la misma credencial
+`Authorization: Bearer <token>`, respeta los roles y habla JSON en `camelCase`.
+
+La API **no publica CORS**: en desarrollo el proxy de Vite evita el problema de origen y en
+la entrega el build se sirve desde la propia API, en el mismo puerto 8080.
+
+### Desarrollo
+
+1. Arranca la API en el 8080, como en [§2](#2-puesta-en-marcha).
+2. Instala y arranca el cliente:
+
+```powershell
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
+
+Vite queda en `http://localhost:5173` y reenvía `/api/*` a `http://localhost:8080`,
+quitando el prefijo `/api`. El prefijo es deliberado: evita que rutas del cliente como
+`/catalogo` o `/mis-prestamos` se confundan con las de la API al refrescar una página. El
+5173 es sólo del servidor de desarrollo local; no se publica en la composición.
+
+### Entrega en el 8080
+
+El `Dockerfile` tiene una etapa Node que ejecuta `npm ci` y `npm run build`, y copia
+`frontend/dist` a `wwwroot` de la imagen final. Al levantar la composición, la aplicación
+completa queda en **http://localhost:8080**:
+
+```powershell
+copy .env.example .env
+docker compose up -d --build
+```
+
+`Program.cs` sirve los archivos estáticos y, cuando existe `wwwroot/index.html`, redirige las
+rutas del cliente a `index.html` para que un refresco en `/catalogo` o `/mis-prestamos` no
+devuelva 404. Las rutas del cliente evitan los nombres que la API ya ocupa en la raíz
+(`/prestamos`, `/notificaciones`, `/documentos`). Si el build no existe, la API sigue
+funcionando igual para las pruebas y para el desarrollo con Vite.
+
+Para probar el build localmente sin Docker:
+
+```powershell
+npm run build --prefix frontend
+Copy-Item -Recurse -Force frontend/dist src/Biblioteca.Api/wwwroot
+dotnet run --project src/Biblioteca.Api
+```
+
+`src/Biblioteca.Api/wwwroot/` es un artefacto generado y no se versiona.
+
+### Qué incluye la interfaz
+
+- Registro, activación por enlace, inicio y cierre de sesión, recuperación y cambio de
+  contraseña.
+- Catálogo con búsqueda, filtro de disponibilidad y solicitud de préstamo normal o especial.
+- Préstamos propios con devolución; vista administrativa para aprobar, rechazar y declarar
+  pérdidas con su multa.
+- Solicitudes de permiso propias y bandeja administrativa para aprobarlas o rechazarlas.
+- Socios, usuarios, roles, activación/desactivación y restablecimiento forzado.
+- Bandeja de notificaciones, preferencia del canal de correo, documentos, reportes de
+  solicitudes y puntualidad, auditoría y cola de correo de sólo lectura.
+- Perfil con la inscripción de socio y el cambio de contraseña propia.
+
+La protección de rutas está en `frontend/src/componentes/RutaProtegida.tsx`; el token se
+guarda en `localStorage` y un `401` lo borra y devuelve al acceso. La navegación se adapta al
+rol, pero **el servidor sigue siendo la autoridad**: cada acción pasa por
+`[RequiereOperacion]`.
+
+Para comprobar que compila y que el linter no encuentra errores:
+
+```powershell
+npm run build --prefix frontend
+npm run lint --prefix frontend
+```
 
 ---
 

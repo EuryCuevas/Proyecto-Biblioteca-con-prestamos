@@ -18,6 +18,7 @@ obj/
 *.pdb
 *.map
 *.publishsettings
+src/Biblioteca.Api/wwwroot/
 
 ## Secretos (RD-10, RF-NOT-13): NUNCA se versionan
 .env

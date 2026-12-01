@@ -12,6 +12,14 @@
 TestResults/
 *.trx
 
+# Dependencias y build del frontend: la imagen las reconstruye desde package-lock.
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+
+# El build del cliente se copia a wwwroot dentro de la imagen, no desde el contexto.
+src/Biblioteca.Api/wwwroot/
+
 # Control de versiones e IDEs.
 .git/
 .gitignore

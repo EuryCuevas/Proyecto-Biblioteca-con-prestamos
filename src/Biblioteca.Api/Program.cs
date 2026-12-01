@@ -261,12 +261,31 @@ await Biblioteca.Api.ExtensionesDeMigracion.AplicarMigracionesAsync(app.Services
 // SiembraInicial: sin esto, revisar el proyecto en contenedor sería imposible.
 await Biblioteca.Api.SiembraInicial.SembrarAsync(app.Services, app.Configuration);
 
+// El frontend compilado vive en wwwroot. En desarrollo se sirve con Vite y su proxy;
+// en la entrega, la misma API lo publica en el 8080 para no abrir otro puerto.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 // Traduce los rechazos controlados a respuestas HTTP limpias, sin filtrar internals (RD-08).
 app.UseMiddleware<ManejadorDeExcepciones>();
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+
+// Las rutas del cliente (React Router) no existen como archivos: se responde con
+// index.html para que un refresco en /catalogo siga funcionando. Sólo se activa cuando
+// el build está presente, para no alterar las pruebas de la API que no compilan el frontend.
+var carpetaDelFrontend = app.Environment.WebRootPath
+    ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var indexDelFrontend = Path.Combine(carpetaDelFrontend, "index.html");
+if (File.Exists(indexDelFrontend))
+{
+    // El fallback es el armazón público del cliente: la autenticación la resuelve el
+    // propio SPA y, sobre todo, la API en cada operación. Si heredara la política de
+    // repliegue, un refresco en /catalogo respondería 401 antes de cargar la aplicación.
+    app.MapFallbackToFile("index.html").AllowAnonymous();
+}
 
 app.Run();
 
