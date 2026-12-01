@@ -35,6 +35,8 @@ public class PoliticaDeOperacionesTests
         Operaciones.SolicitudesListarPendientes,
         Operaciones.SolicitudesAprobar,
         Operaciones.SolicitudesRechazar,
+        Operaciones.PrestamosListar,
+        Operaciones.SociosListar,
         Operaciones.CorreoConsultarCola,
         Operaciones.AuditoriaConsultar
     ];
@@ -87,6 +89,10 @@ public class PoliticaDeOperacionesTests
         Operaciones.PrestamosSolicitar,
         Operaciones.PrestamosDevolver,
         Operaciones.PrestamosSolicitarEspecial,
+        // Lecturas propias del frontend: el Estándar ve su socio y sus préstamos.
+        Operaciones.PrestamosListarMios,
+        Operaciones.CatalogoConsultar,
+        Operaciones.SociosConsultarMio,
         // Pieza 4: cada usuario actúa sobre SU bandeja y SU preferencia de canal.
         Operaciones.NotificacionesConsultar,
         Operaciones.NotificacionesMarcarLeida,

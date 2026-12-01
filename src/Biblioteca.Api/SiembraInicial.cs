@@ -19,7 +19,7 @@ namespace Biblioteca.Api;
 /// los reportes —SÓLO cuando la base está vacía.
 ///
 /// El motivo es la revisión en contenedor: la base no publica puertos y no hay
-/// endpoints de catálogo ni de creación del primer Administrador, así que sin esta
+/// endpoints para crear el catálogo ni el primer Administrador, así que sin esta
 /// siembra quien revisa no puede probar la administración, los permisos ni los
 /// préstamos. Las credenciales llegan por variables de entorno
 /// <c>Siembra__AdminCorreo</c>, <c>Siembra__AdminContrasena</c>,

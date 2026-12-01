@@ -43,6 +43,13 @@ public static class Operaciones
     public const string PrestamosDevolver = "prestamos.devolver";
     public const string PrestamosDeclararPerdido = "prestamos.declararPerdido";
     public const string PrestamosSolicitarEspecial = "prestamos.solicitarEspecial";
+    public const string PrestamosListar = "prestamos.listar";
+    public const string PrestamosListarMios = "prestamos.listarMios";
+
+    // --- Lecturas del catálogo y del socio (frontend) ---
+    public const string CatalogoConsultar = "catalogo.consultar";
+    public const string SociosConsultarMio = "socios.consultarMio";
+    public const string SociosListar = "socios.listar";
 
     // --- Notificaciones (pieza 4, práctica 5) ---
     public const string NotificacionesConsultar = "notificaciones.consultar";

@@ -4,7 +4,9 @@ using Biblioteca.Auditoria.Persistencia;
 using Biblioteca.Api.Integraciones;
 using Biblioteca.Api.ManiojoDeErrores;
 using Biblioteca.Api.Seguridad;
+using Biblioteca.Biblioteca.Catalogo;
 using Biblioteca.Biblioteca.Persistencia;
+using Biblioteca.Biblioteca.Socios;
 using Biblioteca.Correo;
 using Biblioteca.Correo.Persistencia;
 using Biblioteca.Documentos;
@@ -130,6 +132,12 @@ builder.Services.AddScoped<IServicioDePermisos, ServicioDePermisos>();
 
 // Préstamos / Negocio (pieza 3)
 builder.Services.AddScoped<Biblioteca.Biblioteca.Prestamos.IServicioDePrestamos, Biblioteca.Biblioteca.Prestamos.ServicioDePrestamos>();
+
+// Lecturas del catálogo y de la inscripción de socio. El socio se crea de forma
+// perezosa al abrir sesión (SesionController) para que una cuenta nueva pueda
+// operar el módulo de préstamos sin intervención manual en la base.
+builder.Services.AddScoped<IServicioDeCatalogo, ServicioDeCatalogo>();
+builder.Services.AddScoped<IServicioDeSocios, ServicioDeSocios>();
 
 // API externa de tasas de cambio: la multa del préstamo perdido se calcula con
 // la tasa USD→DOP del día. La clave llega por ApiTasaDeCambio__Clave desde el

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Biblioteca.Biblioteca.Socios;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Acceso;
 using Biblioteca.Identidad.Autorizacion;
@@ -19,7 +20,9 @@ namespace Biblioteca.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("sesion")]
-public sealed class SesionController(IServicioDeAcceso acceso) : ControllerBase
+public sealed class SesionController(
+    IServicioDeAcceso acceso,
+    IServicioDeSocios socios) : ControllerBase
 {
     /// <summary>
     /// Abre sesión y devuelve la credencial (RF-CA-03). Responde 401 ante cualquier
@@ -38,6 +41,11 @@ public sealed class SesionController(IServicioDeAcceso acceso) : ControllerBase
             peticion.Correo,
             peticion.Contrasena,
             cancelacion);
+
+        // La cuenta ya está autenticada: si es su primer acceso, aquí nace su
+        // inscripción de socio. Es idempotente y no toca el orden de las
+        // validaciones de credenciales (RF-CA-03, RF-CA-15, RF-CA-19).
+        await socios.AsegurarAsync(credencial.UsuarioId, cancelacion);
 
         // La credencial viaja en la respuesta Y en la cabecera, para que el cliente
         // pueda empezar aauthenticarse sin tener que montar la petición a mano.
@@ -67,6 +75,10 @@ public sealed class SesionController(IServicioDeAcceso acceso) : ControllerBase
     public async Task<IActionResult> Yo(CancellationToken cancelacion)
     {
         var usuario = await acceso.ConsultarYoAsync(UsuarioId(), cancelacion);
+
+        // Segunda red para credenciales emitidas antes de que existiera la
+        // creación automática: la primera consulta del usuario asegura su socio.
+        await socios.AsegurarAsync(usuario.Id, cancelacion);
 
         return Ok(new
         {

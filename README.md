@@ -1121,11 +1121,13 @@ nombre de tabla y sin la cadena de conexión. Sólo el mensaje del dominio.
 - **Independencia**: la máquina de negocios no depende de los estados de Gestión de Permisos (RF-NEG-09).
 - **Integración real**: `tests/Biblioteca.Biblioteca.Tests/IntegracionPrestamosPermisosTests.cs` usa componentes reales de Permisos y Negocio, verifica rechazo sin permiso y permiso tras aprobación.
 
-#### 6.19.0 Preparar un socio y un ejemplar (no hay endpoints de catálogo)
+#### 6.19.0 Preparar un socio y un ejemplar
 
-El negocio **no tiene endpoints para crear socios ni ejemplares**: es deliberado, porque el
-catálogo y la inscripción no forman parte de las cinco funcionalidades de la Práctica 3. Hay
-dos caminos reproducibles:
+El catálogo se administra por siembra o por SQL: esta entrega añade sus **lecturas**, pero no
+endpoints para crear recursos ni ejemplares. La inscripción de socio, en cambio, ya no se crea
+a mano: al abrir sesión el host asegura el socio del usuario con **`Socio.Id = Usuario.Id`** de
+forma idempotente. `GET /socios/mio` hace la misma comprobación por si la credencial es anterior
+a este cambio.
 
 **En el contenedor (recomendado para la revisión):** al arrancar con la base vacía, la siembra
 crea el Administrador, el socio de demostración y el catálogo mínimo. No hay que insertar nada:
@@ -1147,21 +1149,22 @@ Los dos usuarios sembrados también son socios; por eso `$socio.usuario.id` sirv
 `SocioId` en las peticiones. Los ejemplares `DEMO-1` y `DEMO-2` pertenecen al recurso
 *Clean Code*, con costo de reposición de 45 USD.
 
-**En local (SQL Server accesible desde SSMS):** registra y activa primero el usuario, y después
-crea el socio con **el mismo `Id` que el usuario**. El controlador usa el identificador de la
-sesión como identificador de socio, así que `Socio.Id` y `Usuario.Id` deben coincidir para que
-las operaciones encuentren al socio:
+**En local (SQL Server accesible desde SSMS):** registra y activa la cuenta; el primer
+`POST /sesion/iniciar` crea el socio automáticamente. Para comprobarlo:
+
+```powershell
+$socio = Invoke-RestMethod "$api/sesion/iniciar" -Method Post -ContentType "application/json" `
+    -Body (@{ correo = "beto@example.com"; contrasena = "Biblioteca2026" } | ConvertTo-Json)
+$cabecera = @{ Authorization = "Bearer $($socio.token)" }
+Invoke-RestMethod "$api/socios/mio" -Headers $cabecera
+```
+
+Sólo el catálogo se inserta por SQL, porque no hay endpoint de creación:
 
 ```sql
 -- Ejecutar una vez sobre la base Biblioteca.
-DECLARE @usuario uniqueidentifier = (SELECT Id FROM Usuario WHERE Correo = 'beto@example.com');
 DECLARE @recurso uniqueidentifier = NEWID();
 DECLARE @ejemplar uniqueidentifier = NEWID();
-
-INSERT INTO Socio
-    (Id, UsuarioId, NumeroSocio, AltaEn, Activo, LimitePrestamosSimultaneos, LimitePrestamosVencidos)
-VALUES
-    (@usuario, @usuario, 'SOC-0001', SYSDATETIMEOFFSET(), 1, 3, 2);
 
 INSERT INTO Recurso
     (Id, Titulo, Autor, Isbn, Editorial, AnioPublicacion, Genero, Activo, CostoReposicionUsd)
@@ -1171,8 +1174,25 @@ VALUES
 INSERT INTO Ejemplar (Id, RecursoId, Codigo, IngresadoEn, Retirado)
 VALUES (@ejemplar, @recurso, 'EJ-0001', SYSDATETIMEOFFSET(), 0);
 
-SELECT @usuario AS socioId, @recurso AS recursoId, @ejemplar AS ejemplarId;
+SELECT @recurso AS recursoId, @ejemplar AS ejemplarId;
 ```
+
+Las lecturas del catálogo y de los préstamos se consultan con la misma credencial:
+
+```powershell
+$recursoId = "<recursoId devuelto por el INSERT>"
+Invoke-RestMethod "$api/catalogo/recursos?texto=Clean" -Headers $cabecera
+Invoke-RestMethod "$api/catalogo/recursos/$recursoId/ejemplares" -Headers $cabecera
+Invoke-RestMethod "$api/prestamos/mios" -Headers $cabecera
+
+# Las rutas administrativas necesitan una sesión de Administrador:
+# $cabeceraAdmin = @{ Authorization = "Bearer $($admin.token)" }
+# Invoke-RestMethod "$api/prestamos?estado=Activo" -Headers $cabeceraAdmin
+# Invoke-RestMethod "$api/socios" -Headers $cabeceraAdmin
+```
+
+`GET /prestamos` y `GET /socios` son administrativos; `GET /prestamos/mios`,
+`GET /socios/mio` y las dos rutas de catálogo aceptan Estándar y Administrador.
 
 Si usas `dotnet run`, sustituye `$api` por la dirección local (`http://localhost:5XXX` según
 `launchSettings.json`). En el contenedor el único puerto es el `8080`.
@@ -1853,6 +1873,8 @@ Para que quede claro que es alcance, y no omisión:
 | `POST` | `/sesion/iniciar` | Ninguna | Inicia sesión y entrega la credencial (RF-CA-03, 15, 19) |
 | `GET` | `/sesion/yo` | Credencial de sesión | Usuario autenticado y su rol (RF-CA-07) |
 | `POST` | `/sesion/cerrar` | Credencial de sesión | Cierra la sesión e invalida la credencial (RF-CA-18) |
+| `GET` | `/socios/mio` | Credencial de sesión | Datos del socio propio; lo crea de forma idempotente si aún no existe |
+| `GET` | `/socios` | Credencial de sesión, rol Administrador | Lista los socios con su número, alta, estado y cupos |
 | `POST` | `/contrasenas/recuperacion` | Ninguna | Pide un código de un solo uso, sin revelar qué correos existen (RF-CA-09, 10) |
 | `GET` | `/contrasenas/recuperacion?codigo=…` | Ninguna | Abre el enlace del correo; comprueba el código **sin gastarlo** (RF-CA-10) |
 | `POST` | `/contrasenas/restablecer` | Ninguna | Define la contraseña con el código y cierra las sesiones (RF-CA-11, 12) |
@@ -1867,6 +1889,10 @@ Para que quede claro que es alcance, y no omisión:
 | `GET` | `/solicitudes/mias` | Credencial de sesión, Estándar o Administrador | Listar mis solicitudes (RF-GP-02) |
 | `POST` | `/solicitudes/aprobar` | Credencial de sesión, rol Administrador | Aprobar solicitud, registra quién/cuándo y aplica permiso automáticamente (RF-GP-03, 05, 07) |
 | `POST` | `/solicitudes/rechazar` | Credencial de sesión, rol Administrador | Rechazar con motivo (RF-GP-04, 07) |
+| `GET` | `/catalogo/recursos?texto=…&soloDisponibles=…` | Credencial de sesión | Recursos activos con total de copias y disponibles; filtro por título, autor, ISBN o género |
+| `GET` | `/catalogo/recursos/{recursoId}/ejemplares` | Credencial de sesión | Copias del recurso con su disponibilidad derivada de los préstamos vivos |
+| `GET` | `/prestamos/mios?estado=…` | Credencial de sesión | Préstamos del socio autenticado, con filtro opcional por estado |
+| `GET` | `/prestamos?estado=…` | Credencial de sesión, rol Administrador | Todos los préstamos para aprobar, rechazar o declarar perdidos |
 | `POST` | `/prestamos/solicitar` | Credencial de sesión, Estándar o Administrador | Pedir un ejemplar en préstamo; nace en `Solicitado` (RF-NEG-02) |
 | `POST` | `/prestamos/solicitar-especial` | Credencial de sesión + permiso `prestamos.especial` | Préstamo especial con cupo extendido (RF-NEG-02, RF-NEG-09) |
 | `POST` | `/prestamos/aprobar` | Credencial de sesión, rol Administrador | Entregar el ejemplar; pasa a `Activo` con fecha límite (RF-NEG-02) |
@@ -2383,16 +2409,16 @@ dotnet test tests/Biblioteca.Api.Tests
 | Serie | Pruebas | Qué cubren |
 |---|---:|---|
 | `Biblioteca.Nucleo.Tests` | 10 | Tipos de error, contrato de auditoría |
-| `Biblioteca.Identidad.Tests` | 45 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
+| `Biblioteca.Identidad.Tests` | 47 | Política de operaciones (RF-CA-05), guard de arranque, contraseñas (RF-CA-14), generación de tokens |
 | `Biblioteca.Permisos.Tests` | 20 | Máquina de estados de solicitudes (RF-GP-01..07), transición válida y prohibida, auto-resolución, motivo obligatorio (RD-04, RD-12) |
 | `Biblioteca.Documentos.Tests` | 18 | Manejador de documentos (RF-DOC-01..04): subir, listar sin ajenos, descargar dueño/Administrador, eliminación lógica, límite de tamaño (RD-07, RD-12) |
-| `Biblioteca.Biblioteca.Tests` | 56 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones prohibidas ejercitando la operación real y releyendo el estado persistido, condiciones de aprobación (socio activo, cupo, vencidos, ejemplar), dueño de la devolución, rechazo controlado (RD-07), 5 funcionalidades del negocio, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12) |
+| `Biblioteca.Biblioteca.Tests` | 61 | Máquina de estados de préstamos (RF-NEG-03/04/05), transiciones prohibidas ejercitando la operación real y releyendo el estado persistido, condiciones de aprobación (socio activo, cupo, vencidos, ejemplar), dueño de la devolución, rechazo controlado (RD-07), 5 funcionalidades del negocio, multa del préstamo perdido con proveedor falso de tasas, integración real con Gestión de permisos (RD-12), lecturas de catálogo, préstamos propios/administrativos y creación idempotente del socio |
 | `Biblioteca.Notificaciones.Tests` | 8 | Bandeja, destinos, doble canal y preferencia de correo (RF-NOT-01..07, RD-12) |
 | `Biblioteca.Correo.Tests` | 9 | Cola, reclamación condicional, reintentos limitados y estado `Fallido` (RF-NOT-08..13, RD-12) |
 | `Biblioteca.Reportes.Tests` | 7 | Agregaciones, ámbito del Estándar y dos períodos (RF-REP-01..05, RD-12) |
 | `Biblioteca.Auditoria.Tests` | 15 | Eventos RF-AUD-01..05 con reloj y correo doblados, consulta Admin/Estándar, filtros e inmutabilidad (RD-12) |
-| `Biblioteca.Api.Tests` | 110 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21) y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
-| **Total** | **298** | |
+| `Biblioteca.Api.Tests` | 113 | Arranque real contra SQL Server, barrido de RF-CA-05 sobre los controladores reales, registro y activación de extremo a extremo (RF-CA-01, 02, 14, 15, 16, 17), sesión de extremo a extremo (RF-CA-03, 07, 18, 19), contraseñas de extremo a extremo (RF-CA-09, 10, 11, 12, 13, 22), administración de usuarios de extremo a extremo (RF-CA-04, 06, 08, 20, 21), lecturas HTTP de catálogo, socio y préstamos, y la base pública de los enlaces del correo (`Correo__UrlBasePublica`) |
+| **Total** | **308** | |
 
 ## Defectos
 

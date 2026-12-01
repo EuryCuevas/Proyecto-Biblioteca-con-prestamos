@@ -16,6 +16,34 @@ public sealed class PrestamosController(IServicioDePrestamos prestamos) : Contro
         return Guid.Parse(id!);
     }
 
+    /// <summary>
+    /// Préstamos del socio autenticado. El identificador sale de la sesión, nunca
+    /// de la query: un Estándar no puede pedir los préstamos de otro.
+    /// </summary>
+    [HttpGet("mios")]
+    [RequiereOperacion(Operaciones.PrestamosListarMios)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ListarMios(
+        [FromQuery] EstadoPrestamo? estado,
+        CancellationToken cancelacion)
+        => Ok(await prestamos.ListarMiosAsync(UsuarioActual(), estado, cancelacion));
+
+    /// <summary>
+    /// Todos los préstamos, con filtro opcional por estado. Es la bandeja que
+    /// necesita el Administrador para aprobar, rechazar o declarar perdido.
+    /// </summary>
+    [HttpGet]
+    [RequiereOperacion(Operaciones.PrestamosListar)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> Listar(
+        [FromQuery] EstadoPrestamo? estado,
+        CancellationToken cancelacion)
+        => Ok(await prestamos.ListarAsync(estado, cancelacion));
+
     // Las respuestas van por un registro plano, no por la entidad: la entidad trae
     // las navegaciones Socio↔Prestamos cargadas —Entity Framework las repuebla por
     // los dos extremos— y System.Text.Json se encuentra un ciclo infinito que

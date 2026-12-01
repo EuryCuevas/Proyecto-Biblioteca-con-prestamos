@@ -57,6 +57,13 @@ public static class PoliticaDeOperaciones
             [Operaciones.PrestamosDevolver] = [Rol.Estandar, Rol.Administrador],
             [Operaciones.PrestamosDeclararPerdido] = [Rol.Administrador],
             [Operaciones.PrestamosSolicitarEspecial] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.PrestamosListar] = [Rol.Administrador],
+            [Operaciones.PrestamosListarMios] = [Rol.Estandar, Rol.Administrador],
+
+            // --- Lecturas del catálogo y del socio (frontend) ---
+            [Operaciones.CatalogoConsultar] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.SociosConsultarMio] = [Rol.Estandar, Rol.Administrador],
+            [Operaciones.SociosListar] = [Rol.Administrador],
 
             // --- Notificaciones: bandeja y preferencia propias, ambos roles (RF-NOT-04..07) ---
             [Operaciones.NotificacionesConsultar] = [Rol.Estandar, Rol.Administrador],

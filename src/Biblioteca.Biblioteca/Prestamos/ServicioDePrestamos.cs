@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Biblioteca.Biblioteca.Catalogo;
 using Biblioteca.Biblioteca.Persistencia;
 using Biblioteca.Biblioteca.Socios;
@@ -389,5 +390,64 @@ public sealed class ServicioDePrestamos(
         db.Prestamos.Add(prestamo);
         await db.SaveChangesAsync(cancelacion);
         return prestamo;
+    }
+
+    public async Task<IReadOnlyList<ResumenDePrestamo>> ListarMiosAsync(
+        Guid socioId,
+        EstadoPrestamo? estado = null,
+        CancellationToken cancelacion = default)
+    {
+        await using var db = await fabrica.CreateDbContextAsync(cancelacion);
+        return await Consulta(db, p => p.SocioId == socioId, estado)
+            .ToListAsync(cancelacion);
+    }
+
+    public async Task<IReadOnlyList<ResumenDePrestamo>> ListarAsync(
+        EstadoPrestamo? estado = null,
+        CancellationToken cancelacion = default)
+    {
+        await using var db = await fabrica.CreateDbContextAsync(cancelacion);
+        return await Consulta(db, _ => true, estado)
+            .ToListAsync(cancelacion);
+    }
+
+    /// <summary>
+    /// Proyección única de las lecturas. No expone la entidad ni sus navegaciones,
+    /// y la resolución del título y del código la hace la base en la misma consulta.
+    /// </summary>
+    private static IQueryable<ResumenDePrestamo> Consulta(
+        BibliotecaDbContext db,
+        Expression<Func<Prestamo, bool>> filtro,
+        EstadoPrestamo? estado)
+    {
+        var consulta = db.Prestamos
+            .AsNoTracking()
+            .Where(filtro);
+
+        if (estado is not null)
+        {
+            consulta = consulta.Where(p => p.Estado == estado.Value);
+        }
+
+        return consulta
+            .OrderByDescending(p => p.SolicitadoEn)
+            .Select(p => new ResumenDePrestamo(
+                p.Id,
+                p.SocioId,
+                p.Socio!.NumeroSocio,
+                p.EjemplarId,
+                p.Ejemplar!.Codigo,
+                p.Ejemplar.RecursoId,
+                p.Ejemplar.Recurso!.Titulo,
+                p.Estado,
+                p.SolicitadoEn,
+                p.EntregadoEn,
+                p.ResueltoEn,
+                p.FechaLimite,
+                p.Motivo,
+                p.MultaUsd,
+                p.TasaUsada,
+                p.MultaDop,
+                p.MultaCalculadaEn));
     }
 }
