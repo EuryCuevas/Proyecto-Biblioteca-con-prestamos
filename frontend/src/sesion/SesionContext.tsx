@@ -1,12 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { borrarToken, guardarToken, obtenerToken } from '../api/cliente'
 import {
   cerrarSesion as cerrarSesionEnApi,
@@ -14,16 +7,7 @@ import {
   iniciarSesion,
 } from '../api/servicios'
 import type { UsuarioSesion } from '../api/tipos'
-
-interface ContextoDeSesion {
-  usuario: UsuarioSesion | null
-  cargando: boolean
-  entrar: (correo: string, contrasena: string) => Promise<void>
-  salir: () => Promise<void>
-  actualizarUsuario: (usuario: UsuarioSesion) => void
-}
-
-const Contexto = createContext<ContextoDeSesion | null>(null)
+import { Contexto } from './contexto'
 
 export function ProveedorDeSesion({ children }: { children: ReactNode }) {
   const clienteDeConsultas = useQueryClient()
@@ -115,14 +99,4 @@ export function ProveedorDeSesion({ children }: { children: ReactNode }) {
       {children}
     </Contexto.Provider>
   )
-}
-
-export function useSesion(): ContextoDeSesion {
-  const contexto = useContext(Contexto)
-
-  if (!contexto) {
-    throw new Error('useSesion debe usarse dentro de ProveedorDeSesion.')
-  }
-
-  return contexto
 }

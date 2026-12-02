@@ -21,7 +21,7 @@ import {
 import { useState, type ComponentType } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { claves, listarNotificaciones } from '../api/servicios'
-import { useSesion } from '../sesion/SesionContext'
+import { useSesion } from '../sesion/useSesion'
 import { iniciales } from '../utils/formato'
 import { cn } from '../ui/cn'
 

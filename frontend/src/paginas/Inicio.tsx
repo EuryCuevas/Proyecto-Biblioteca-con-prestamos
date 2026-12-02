@@ -17,10 +17,11 @@ import {
   listarSolicitudesMias,
 } from '../api/servicios'
 import { ETIQUETAS_ESTADO_PRESTAMO } from '../api/tipos'
-import { useSesion } from '../sesion/SesionContext'
+import { useSesion } from '../sesion/useSesion'
 import { formatearFechaHora } from '../utils/formato'
 import { AlertaDeError } from '../ui/Estados'
-import { Insignia, tonoDePrestamo } from '../ui/Insignia'
+import { Insignia } from '../ui/Insignia'
+import { tonoDePrestamo } from '../ui/tonos'
 
 function saludo(): string {
   const hora = new Date().getHours()

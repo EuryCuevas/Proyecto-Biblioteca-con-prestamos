@@ -9,12 +9,14 @@ import {
 import {
   ETIQUETAS_ESTADO_SOLICITUD,
 } from '../api/tipos'
-import { useAvisos } from '../ui/Avisos'
+import { useAvisos } from '../ui/useAvisos'
 import { Boton } from '../ui/Boton'
 import { Campo, Selector } from '../ui/Campo'
-import { AlertaDeError, Cargando, EstadoVacio, mensajeDeError } from '../ui/Estados'
+import { AlertaDeError, Cargando, EstadoVacio } from '../ui/Estados'
+import { mensajeDeError } from '../ui/mensajes'
 import { EncabezadoDePagina } from '../ui/EncabezadoDePagina'
-import { Insignia, tonoDeSolicitud } from '../ui/Insignia'
+import { Insignia } from '../ui/Insignia'
+import { tonoDeSolicitud } from '../ui/tonos'
 import { describirOperacion, formatearFechaHora } from '../utils/formato'
 
 export function PaginaSolicitudes() {

@@ -3,7 +3,7 @@ import { CheckCircle2, MailWarning, Loader2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { activarCuenta } from '../api/servicios'
 import { MarcoPublico } from '../componentes/MarcoPublico'
-import { mensajeDeError } from '../ui/Estados'
+import { mensajeDeError } from '../ui/mensajes'
 
 export function PaginaActivar() {
   const [parametros] = useSearchParams()

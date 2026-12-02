@@ -9,8 +9,8 @@ import { reenviarActivacion, registrarCuenta } from '../api/servicios'
 import { MarcoPublico } from '../componentes/MarcoPublico'
 import { Boton } from '../ui/Boton'
 import { Campo, Entrada } from '../ui/Campo'
-import { mensajeDeError } from '../ui/Estados'
-import { useAvisos } from '../ui/Avisos'
+import { mensajeDeError } from '../ui/mensajes'
+import { useAvisos } from '../ui/useAvisos'
 
 const esquema = z
   .object({

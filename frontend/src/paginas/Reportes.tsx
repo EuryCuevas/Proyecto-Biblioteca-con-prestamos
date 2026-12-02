@@ -10,12 +10,13 @@ import {
   ETIQUETAS_ESTADO_SOLICITUD,
   type EstadoSolicitud,
 } from '../api/tipos'
-import { useSesion } from '../sesion/SesionContext'
+import { useSesion } from '../sesion/useSesion'
 import { Boton } from '../ui/Boton'
 import { Campo, Entrada } from '../ui/Campo'
 import { AlertaDeError, Cargando, EstadoVacio } from '../ui/Estados'
 import { EncabezadoDePagina } from '../ui/EncabezadoDePagina'
-import { Insignia, tonoDeSolicitud } from '../ui/Insignia'
+import { Insignia } from '../ui/Insignia'
+import { tonoDeSolicitud } from '../ui/tonos'
 import { fechaLocalParaInput, sumarDias } from '../utils/formato'
 
 const colores: Record<EstadoSolicitud, string> = {

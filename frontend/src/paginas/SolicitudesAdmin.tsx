@@ -9,10 +9,11 @@ import {
   rechazarSolicitud,
 } from '../api/servicios'
 import type { SolicitudDePermiso } from '../api/tipos'
-import { useAvisos } from '../ui/Avisos'
+import { useAvisos } from '../ui/useAvisos'
 import { Boton } from '../ui/Boton'
 import { AreaTexto, Campo } from '../ui/Campo'
-import { AlertaDeError, Cargando, EstadoVacio, mensajeDeError } from '../ui/Estados'
+import { AlertaDeError, Cargando, EstadoVacio } from '../ui/Estados'
+import { mensajeDeError } from '../ui/mensajes'
 import { EncabezadoDePagina } from '../ui/EncabezadoDePagina'
 import { Insignia } from '../ui/Insignia'
 import { Modal } from '../ui/Modal'

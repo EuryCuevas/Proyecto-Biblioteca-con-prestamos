@@ -1,27 +1,7 @@
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { cn } from './cn'
-
-type Tipo = 'exito' | 'error' | 'info'
-
-interface Aviso {
-  id: number
-  mensaje: string
-  tipo: Tipo
-}
-
-interface ContextoDeAvisos {
-  mostrar: (mensaje: string, tipo?: Tipo) => void
-}
-
-const Contexto = createContext<ContextoDeAvisos | null>(null)
+import { Contexto, type Aviso, type Tipo } from './contextoDeAvisos'
 
 const estilos: Record<Tipo, string> = {
   exito: 'border-emerald-200 bg-emerald-50 text-emerald-900',
@@ -87,14 +67,4 @@ export function ProveedorDeAvisos({ children }: { children: ReactNode }) {
       </div>
     </Contexto.Provider>
   )
-}
-
-export function useAvisos(): ContextoDeAvisos {
-  const contexto = useContext(Contexto)
-
-  if (!contexto) {
-    throw new Error('useAvisos debe usarse dentro de ProveedorDeAvisos.')
-  }
-
-  return contexto
 }

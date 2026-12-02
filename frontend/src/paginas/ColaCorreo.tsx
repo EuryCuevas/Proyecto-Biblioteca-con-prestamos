@@ -5,7 +5,8 @@ import { ETIQUETAS_ESTADO_CORREO } from '../api/tipos'
 import { Boton } from '../ui/Boton'
 import { AlertaDeError, Cargando, EstadoVacio } from '../ui/Estados'
 import { EncabezadoDePagina } from '../ui/EncabezadoDePagina'
-import { Insignia, tonoDeCorreo } from '../ui/Insignia'
+import { Insignia } from '../ui/Insignia'
+import { tonoDeCorreo } from '../ui/tonos'
 import { acortarId, formatearFechaHora } from '../utils/formato'
 
 export function PaginaColaCorreo() {

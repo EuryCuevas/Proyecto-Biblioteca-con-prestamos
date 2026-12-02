@@ -6,10 +6,10 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { ErrorApi } from '../api/cliente'
 import { MarcoPublico } from '../componentes/MarcoPublico'
-import { useSesion } from '../sesion/SesionContext'
+import { useSesion } from '../sesion/useSesion'
 import { Boton } from '../ui/Boton'
 import { Campo, Entrada } from '../ui/Campo'
-import { mensajeDeError } from '../ui/Estados'
+import { mensajeDeError } from '../ui/mensajes'
 
 const esquema = z.object({
   correo: z.string().min(1, 'El correo es obligatorio.').email('Escribe un correo válido.'),

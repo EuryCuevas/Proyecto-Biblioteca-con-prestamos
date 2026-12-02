@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { useSesion } from '../sesion/SesionContext'
+import { useSesion } from '../sesion/useSesion'
 import { Cargando } from '../ui/Estados'
 
 export function RutaProtegida({ soloAdministrador = false }: { soloAdministrador?: boolean }) {

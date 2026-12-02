@@ -8,7 +8,7 @@ import { solicitarRecuperacion } from '../api/servicios'
 import { MarcoPublico } from '../componentes/MarcoPublico'
 import { Boton } from '../ui/Boton'
 import { Campo, Entrada } from '../ui/Campo'
-import { mensajeDeError } from '../ui/Estados'
+import { mensajeDeError } from '../ui/mensajes'
 
 const esquema = z.object({
   correo: z.string().min(1, 'El correo es obligatorio.').email('Escribe un correo válido.'),
