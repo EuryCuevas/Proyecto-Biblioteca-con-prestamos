@@ -143,6 +143,9 @@ builder.Services.AddScoped<IServicioDeSocios, ServicioDeSocios>();
 // la tasa USD→DOP del día. La clave llega por ApiTasaDeCambio__Clave desde el
 // .env no versionado (RD-10) y nunca se registra en trazas (RD-08).
 builder.Services.AddHttpClient("tasas", cliente => cliente.Timeout = TimeSpan.FromSeconds(8));
+// El logger de HttpClient escribe la URL de la petición y la clave viaja en la
+// ruta; se silencia para que la clave no acabe en las trazas del contenedor.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 builder.Services.AddSingleton<Biblioteca.Biblioteca.Prestamos.IProveedorDeTasaDeCambio>(
     proveedor => new ClienteDeTasaDeCambio(
         proveedor.GetRequiredService<IHttpClientFactory>(),

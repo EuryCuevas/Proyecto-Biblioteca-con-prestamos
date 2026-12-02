@@ -91,7 +91,7 @@ public sealed class ClienteDeTasaDeCambio(
         [JsonPropertyName("time_last_update_unix")]
         public long FechaUnix { get; set; }
 
-        [JsonPropertyName("rates")]
+        [JsonPropertyName("conversion_rates")]
         public Dictionary<string, decimal>? Tasas { get; set; }
     }
 }
