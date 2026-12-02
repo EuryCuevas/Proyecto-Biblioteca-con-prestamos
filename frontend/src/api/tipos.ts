@@ -160,7 +160,7 @@ export interface CorreoEnCola {
   estado: EstadoCorreo
   intentos: number
   creadoEn: string
-  fechaEnvio: string | null
+  enviadoEn: string | null
   ultimoError: string | null
   plantilla: string | null
   datoPlantilla: string | null

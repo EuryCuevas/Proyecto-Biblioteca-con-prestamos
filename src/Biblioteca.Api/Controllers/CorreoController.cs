@@ -1,4 +1,5 @@
 using Biblioteca.Correo;
+using Biblioteca.Correo.Entidades;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Autorizacion;
 using Microsoft.AspNetCore.Mvc;
@@ -34,6 +35,35 @@ public sealed class CorreoController(IConsultaDeCorreo correo) : ControllerBase
         CancellationToken cancelacion)
     {
         var ultimos = await correo.UltimosAsync(cantidad ?? 20, cancelacion);
-        return Ok(ultimos);
+
+        // La entidad guarda la fecha en FechaEnvio; el contrato público la expone
+        // como «enviadoEn». Se proyecta en el host para que el dominio no dependa
+        // de nombres pensados para JSON.
+        return Ok(ultimos.Select(c => new RespuestaCorreo(
+            c.Id,
+            c.Destinatario,
+            c.Asunto,
+            c.Cuerpo,
+            c.Estado,
+            c.Intentos,
+            c.CreadoEn,
+            c.FechaEnvio,
+            c.UltimoError,
+            c.Plantilla,
+            c.DatoPlantilla)));
     }
+
+    /// <summary>Lo que devuelve <c>GET /correo/cola</c>, con los nombres del contrato.</summary>
+    public sealed record RespuestaCorreo(
+        Guid Id,
+        string Destinatario,
+        string Asunto,
+        string Cuerpo,
+        EstadoCorreo Estado,
+        int Intentos,
+        DateTimeOffset CreadoEn,
+        DateTimeOffset? EnviadoEn,
+        string? UltimoError,
+        string? Plantilla,
+        string? DatoPlantilla);
 }

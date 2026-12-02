@@ -76,8 +76,8 @@ export function PaginaColaCorreo() {
                   <p>{formatearFechaHora(correo.creadoEn)}</p>
                   <p className="mt-0.5">
                     {correo.intentos} intento(s)
-                    {correo.fechaEnvio
-                      ? ` · enviado ${formatearFechaHora(correo.fechaEnvio)}`
+                    {correo.enviadoEn
+                      ? ` · enviado ${formatearFechaHora(correo.enviadoEn)}`
                       : ''}
                   </p>
                 </div>

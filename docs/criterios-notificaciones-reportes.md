@@ -262,7 +262,7 @@ usuario nuevo; `Sql "SELECT Estado, Intentos FROM CorreoEnCola WHERE Destinatari
 aumenta `intentos` y conserva `ultimoError` (con SMTP apagado).
 
 **Cómo comprobarlo:** ejecutar el comando y repetir
-`Sql "SELECT Estado, Intentos, EnviadoEn, UltimoError FROM CorreoEnCola WHERE Id='<id>'"`.
+`Sql "SELECT Estado, Intentos, FechaEnvio, UltimoError FROM CorreoEnCola WHERE Id='<id>'"`.
 
 ### Q-03 — Reintentos limitados y estado fallido (RF-NOT-10)
 
@@ -303,10 +303,10 @@ incrementos de `intentos` sobre **una sola** fila, nunca dos filas.
 **Cómo comprobarlo:**
 
 ```powershell
-$antes = Sql "SELECT Estado, Intentos, EnviadoEn FROM CorreoEnCola WHERE Id='<id>'"
+$antes = Sql "SELECT Estado, Intentos, FechaEnvio FROM CorreoEnCola WHERE Id='<id>'"
 docker compose --profile correo run --rm enviador
 docker compose --profile correo run --rm enviador
-Sql "SELECT Estado, Intentos, EnviadoEn FROM CorreoEnCola WHERE Id='<id>'"
+Sql "SELECT Estado, Intentos, FechaEnvio FROM CorreoEnCola WHERE Id='<id>'"
 Sql "SELECT COUNT(*) FROM CorreoEnCola WHERE Destinatario='<destinatario>' AND Asunto='<asunto>'"
 ```
 

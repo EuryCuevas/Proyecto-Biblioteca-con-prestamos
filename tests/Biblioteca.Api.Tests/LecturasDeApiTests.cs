@@ -6,6 +6,8 @@ using Biblioteca.Biblioteca.Catalogo;
 using Biblioteca.Biblioteca.Persistencia;
 using Biblioteca.Biblioteca.Prestamos;
 using Biblioteca.Biblioteca.Socios;
+using Biblioteca.Correo.Entidades;
+using Biblioteca.Correo.Persistencia;
 using Biblioteca.Identidad;
 using Biblioteca.Identidad.Entidades;
 using Biblioteca.Identidad.Persistencia;
@@ -130,6 +132,49 @@ public class LecturasDeApiTests : IClassFixture<FabricaDeAplicacionDePrueba>
         Assert.Equal(HttpStatusCode.OK, activos.StatusCode);
         Assert.Contains(prestamoId.ToString(), await activos.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, socios.StatusCode);
+    }
+
+    [Fact]
+    public async Task La_cola_de_correo_expone_el_contrato_enviadoEn()
+    {
+        // El criterio Q-04 fija «enviadoEn» como nombre público. La entidad lo llama
+        // FechaEnvio por razones de persistencia; el host lo proyecta y no se filtra
+        // el nombre interno a la respuesta.
+        var (correoAdmin, _) = await CrearUsuarioAsync(Rol.Administrador);
+        var cliente = await ClienteAutenticadoAsync(correoAdmin);
+        var marcador = $"cola-{Guid.NewGuid():N}@ejemplo.com";
+
+        var fabrica = _app.Services.GetRequiredService<IDbContextFactory<CorreoDbContext>>();
+        await using (var db = await fabrica.CreateDbContextAsync())
+        {
+            db.CorreosEnCola.Add(new CorreoEnCola
+            {
+                Destinatario = marcador,
+                Asunto = "Asunto de prueba",
+                Cuerpo = "Cuerpo de prueba",
+                Estado = EstadoCorreo.Pendiente,
+                Intentos = 0,
+                CreadoEn = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var respuesta = await cliente.GetAsync("/correo/cola?cantidad=100");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        using var cuerpo = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
+        var fila = cuerpo.RootElement
+            .EnumerateArray()
+            .FirstOrDefault(e => e.GetProperty("destinatario").GetString() == marcador);
+
+        Assert.NotEqual(JsonValueKind.Undefined, fila.ValueKind);
+        Assert.True(fila.TryGetProperty("enviadoEn", out var enviadoEn));
+        Assert.Equal(JsonValueKind.Null, enviadoEn.ValueKind);
+        Assert.False(fila.TryGetProperty("fechaEnvio", out _));
+        Assert.Equal("Pendiente", fila.GetProperty("estado").GetString());
+        Assert.Equal(0, fila.GetProperty("intentos").GetInt32());
+        Assert.True(fila.TryGetProperty("creadoEn", out _));
+        Assert.True(fila.TryGetProperty("ultimoError", out _));
     }
 
     // ---------------------------------------------------------------------------------------
